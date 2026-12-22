@@ -1,0 +1,17 @@
+{
+  "name": "ROVER VISION OS — Autonomous AI Telemetry",
+  "short_name": "RoverVision",
+  "description": "Autonomous Rover Computer Vision, Tactical Radar, Human Safety Protocol & Egyptian Voice AI",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#04070f",
+  "theme_color": "#04070f",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
