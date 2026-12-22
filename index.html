@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#04070f" />
-  <title>ROVER VISION OS v5.0 — Autonomous AI Vision & Rover Control</title>
+  <title>ROVER VISION OS v5.5 — Autonomous AI Vision & Rover Control</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,7 +30,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v5.0</small></h1>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v5.5</small></h1>
         <p class="brand-sub">High-Precision AI Vision • ESP32-S3 Drive • Egyptian Voice</p>
       </div>
     </div>
@@ -209,6 +209,10 @@
         </div>
 
         <div class="footer-btns">
+          <button class="btn ultra-btn" id="ultraPrecisionBtn" title="وضع الدقة الفائقة للتعرف على الموديل بالضبط (زاويتين + تكبير + بحث جوجل)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+            <span class="ar-inline">وضع الدقة الفائقة</span>
+          </button>
           <button class="btn ai-scan-now" id="forceScanBtn" disabled>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
             <span class="ar-inline">فحص فوري الآن</span>
@@ -446,6 +450,20 @@
     </div>
   </div>
 
+  <!-- ULTRA PRECISION 2-ANGLE FORENSIC MODAL -->
+  <div class="modal-backdrop hidden" id="precisionModal">
+    <div class="dossier-card prec-modal-card">
+      <div class="dossier-head">
+        <div class="dossier-title-group">
+          <span class="dossier-pill">ULTRA PRECISION • XAI PIPELINE</span>
+          <h2 class="ar-text">وضع الدقة الفائقة (التعرف الجنائي على الموديل)</h2>
+        </div>
+        <button class="btn danger small" id="closePrecisionBtn">Close ✕</button>
+      </div>
+      <div class="dossier-body" id="precisionModalBody"></div>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
 
   <script src="database.js"></script>
@@ -455,6 +473,7 @@
   <script src="voice_assistant.js"></script>
   <script src="mission_report.js"></script>
   <script src="hardware_guide.js"></script>
+  <script src="precision_mode.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

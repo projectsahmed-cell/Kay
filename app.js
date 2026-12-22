@@ -140,6 +140,37 @@ async function boot() {
   TacticalRadar.init(els.tacticalRadarCanvas);
   MissionReport.renderAnalyticsWidget(els.analyticsContainer, state.reportLog);
 
+  if (window.PrecisionMode) {
+    PrecisionMode.init({
+      getActiveSourceEl: () => getActiveSourceEl(),
+      getLatestBbox: () => state.lockBestPred?.bbox || null,
+      onOpen: () => {
+        clearTimeout(state.loopTimer);
+        RoverControl.stopMove(true);
+      },
+      onClose: () => {
+        if (state.activeSource === 'webcam' || state.activeSource === 'rpi') {
+          if (getActiveSourceEl()) { setMode('SCANNING'); scheduleNextTick(); }
+        }
+      },
+      onRequestCameraStart: async () => {
+        await startWebcamStream(els.cameraSelect.value || null);
+        clearTimeout(state.loopTimer);
+      },
+      onPlayTone: playLockTone,
+      onToast: showToast,
+      onOpenSettings: () => { refreshSettingsUi(); els.aiSettingsModal.classList.remove('hidden'); },
+      onComplete: (report) => {
+        state.currentReport = report;
+        state.reportLog.unshift(report);
+        MissionReport.renderAnalyticsWidget(els.analyticsContainer, state.reportLog);
+        renderSidebarSummary(report);
+        renderArchiveTable();
+        openTargetDossier(report);
+      }
+    });
+  }
+
   RoverControl.init({
     ipInput: els.carIpInput,
     pingBtn: els.pingCarBtn,
@@ -639,7 +670,7 @@ function openTargetDossier(r) {
   setMode('REPORT');
   const isHuman = r.entity_type === 'human';
   els.dossierBadge.className = `dossier-pill ${isHuman ? 'human' : ''}`;
-  els.dossierBadge.textContent = isHuman ? 'HUMAN SAFETY PROTOCOL DOSSIER' : r.isAiVerified ? 'AI VERIFIED DOSSIER' : 'LOCAL SPEC DOSSIER';
+  els.dossierBadge.textContent = isHuman ? 'HUMAN SAFETY PROTOCOL DOSSIER' : r.isUltraPrecision ? 'ULTRA PRECISION • XAI VERIFIED' : r.isAiVerified ? 'AI VERIFIED DOSSIER' : 'LOCAL SPEC DOSSIER';
   els.dossierModelTitle.textContent = r.brand_and_model;
 
   const specsHtml = Object.entries(r.specs || {}).map(([k, v]) => `<div class="spec-box"><div class="k ar-text">${k}</div><div class="v ar-text">${v}</div></div>`).join('');
@@ -688,6 +719,7 @@ function openTargetDossier(r) {
         ${topMetricsHtml}
       </div>
     </div>
+    ${window.PrecisionMode ? PrecisionMode.renderExplainableAiSection(r) : ''}
     <div class="dossier-sections-grid">
       <div class="d-section"><h3 class="ar-text"><span>${isHuman ? 'بيانات بروتوكول الأمان' : 'المواصفات التقنية'}</span><span class="mono">TELEMETRY</span></h3><div class="specs-grid">${specsHtml}</div></div>
       <div class="d-section"><h3 class="ar-text"><span>${isHuman ? 'قواعد الأمان' : 'الأنواع والإصدارات'}</span><span class="mono">DETAILS</span></h3><ul class="bullet-list">${variantsHtml}</ul></div>
