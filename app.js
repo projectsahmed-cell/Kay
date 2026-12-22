@@ -1,7 +1,6 @@
 // ================================================================
-// ROVER VISION OS v4.0 — Main Orchestrator
-// Coordinates: TensorFlow COCO-SSD + HumanSafety + TacticalRadar
-//              + VoiceAssistant + MissionReport + Gemini Vision
+// ROVER VISION OS v4.5 — Main Orchestrator
+// Vision + ESP32-S3 Wi-Fi Control + USB/ESP32-CAM + Auto-Brake
 // ================================================================
 
 const LOCK_DURATION_MS = 2200;
@@ -10,14 +9,13 @@ const DETECT_INTERVAL_MS = 160;
 const state = {
   model: null,
   activeSource: 'webcam',
-  mode: 'STANDBY', // STANDBY | SCANNING | LOCKING | ANALYZING | REPORT
-  scanMode: 'universal', // 'universal' | 'products_only'
+  mode: 'STANDBY',
+  scanMode: 'universal',
   autoLockOn: true,
   confidenceThreshold: 0.62,
   streamObj: null,
   loopTimer: null,
 
-  // Stability lock-on tracker
   lockTargetClass: null,
   lockStartTime: 0,
   lockLastSeenTime: 0,
@@ -49,6 +47,7 @@ const els = {
   rpiControls: document.getElementById('rpiControls'),
   imageControls: document.getElementById('imageControls'),
 
+  cameraSelect: document.getElementById('cameraSelect'),
   startWebcamBtn: document.getElementById('startWebcamBtn'),
   stopWebcamBtn: document.getElementById('stopWebcamBtn'),
   rpiUrlInput: document.getElementById('rpiUrlInput'),
@@ -77,6 +76,11 @@ const els = {
   confidenceVal: document.getElementById('confidenceVal'),
   forceScanBtn: document.getElementById('forceScanBtn'),
 
+  carIpInput: document.getElementById('carIpInput'),
+  pingCarBtn: document.getElementById('pingCarBtn'),
+  carStatusBadge: document.getElementById('carStatusBadge'),
+  autoBrakeChk: document.getElementById('autoBrakeChk'),
+
   tacticalRadarCanvas: document.getElementById('tacticalRadarCanvas'),
   analyticsContainer: document.getElementById('analyticsContainer'),
   speakSummaryBtn: document.getElementById('speakSummaryBtn'),
@@ -98,6 +102,8 @@ const els = {
 
   aiSettingsModal: document.getElementById('aiSettingsModal'),
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+  voiceSelect: document.getElementById('voiceSelect'),
+  testVoiceBtn: document.getElementById('testVoiceBtn'),
   apiKeyInput: document.getElementById('apiKeyInput'),
   aiModelSelect: document.getElementById('aiModelSelect'),
   proxyUrlInput: document.getElementById('proxyUrlInput'),
@@ -113,7 +119,7 @@ const ICON_SOUND_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 const ICON_EXT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`;
 
 // ================================================================
-// 1. Startup & Module Initialization
+// 1. Startup
 // ================================================================
 function checkMagicLinkImport() {
   try {
@@ -124,7 +130,7 @@ function checkMagicLinkImport() {
     if (decoded.m) localStorage.setItem('rover_gemini_model', decoded.m);
     if (decoded.p) localStorage.setItem('rover_proxy_url', decoded.p);
     history.replaceState(null, '', window.location.pathname + window.location.search);
-    setTimeout(() => showToast('تم تفعيل مفتاح الذكاء الاصطناعي تلقائياً على هذا الجهاز!'), 500);
+    setTimeout(() => showToast('تم تفعيل مفتاح الذكاء الاصطناعي تلقائياً!'), 500);
   } catch {}
 }
 
@@ -134,12 +140,25 @@ async function boot() {
   TacticalRadar.init(els.tacticalRadarCanvas);
   MissionReport.renderAnalyticsWidget(els.analyticsContainer, state.reportLog);
 
+  RoverControl.init({
+    ipInput: els.carIpInput,
+    pingBtn: els.pingCarBtn,
+    statusBadge: els.carStatusBadge,
+    autoBrakeChk: els.autoBrakeChk,
+    onToast: showToast
+  });
+
   VoiceAssistant.init(
     {
       onScanNow: () => els.forceScanBtn.click(),
       onSpeakSummary: () => VoiceAssistant.speak(MissionReport.getSpokenSummaryEgyptian(state.reportLog)),
       onResume: () => { if (!els.productReportModal.classList.contains('hidden')) els.resumeScanBtn.click(); },
-      onPrintPdf: () => els.exportPdfBtn.click()
+      onPrintPdf: () => els.exportPdfBtn.click(),
+      onCarStop: () => RoverControl.stopMove(true),
+      onCarPulse: (dir) => {
+        RoverControl.startMove(dir);
+        setTimeout(() => RoverControl.stopMove(true), 650);
+      }
     },
     {
       onMicState: (listening) => els.micCommandBtn.classList.toggle('listening', listening),
@@ -158,7 +177,7 @@ async function boot() {
     state.model = await cocoSsd.load({ base: 'mobilenet_v2' });
     els.modelDot.className = 'status-dot ready';
     els.modelStatusText.textContent = 'Vision Suite Ready';
-    showToast('الرادار ونظام الرؤية جاهزين — اضغط Start Camera');
+    showToast('النظام ولوحة قيادة العربية جاهزين للعمل');
   } catch (err) {
     console.error(err);
     els.modelDot.className = 'status-dot error';
@@ -173,8 +192,65 @@ function setMode(m) {
 }
 
 // ================================================================
-// 2. Source Switching & Media Controls
+// 2. USB Camera Selector + Source Controls
 // ================================================================
+async function populateCameraList(activeDeviceId = null) {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cams = devices.filter((d) => d.kind === 'videoinput');
+    if (cams.length <= 1) {
+      els.cameraSelect.classList.add('hidden');
+      return;
+    }
+    els.cameraSelect.innerHTML = cams
+      .map((c, idx) => `<option value="${c.deviceId}" ${c.deviceId === activeDeviceId ? 'selected' : ''}>${c.label || `USB Camera ${idx + 1}`}</option>`)
+      .join('');
+    els.cameraSelect.classList.remove('hidden');
+  } catch {}
+}
+
+async function startWebcamStream(deviceId = null) {
+  if (!state.model) return showToast('انتظر ثواني حتى يكتمل تحميل الموديل...');
+  hideStageAlert();
+  if (state.streamObj) {
+    state.streamObj.getTracks().forEach((t) => t.stop());
+    state.streamObj = null;
+  }
+  try {
+    const videoConstraints = deviceId
+      ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      : { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } };
+
+    const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+    state.streamObj = stream;
+    const activeTrackId = stream.getVideoTracks()[0]?.getSettings()?.deviceId || deviceId;
+    await populateCameraList(activeTrackId);
+
+    els.webcamVideo.srcObject = stream;
+    await els.webcamVideo.play();
+
+    els.emptyStage.classList.add('hidden');
+    els.mediaWrapper.classList.remove('hidden');
+    els.webcamVideo.classList.remove('hidden');
+    els.lockBanner.classList.remove('hidden');
+    els.startWebcamBtn.classList.add('hidden');
+    els.stopWebcamBtn.classList.remove('hidden');
+    els.forceScanBtn.disabled = false;
+
+    setMode('SCANNING');
+    updateLockBanner('الرادار نشط — وجّه الكاميرا لأي جهاز أو شخص وثبّت ثانيتين...', 0, false);
+    scheduleNextTick();
+  } catch {
+    showStageAlert('تعذر فتح الكاميرا — تأكد من توصيل الكاميرا الـ USB وإعطاء الصلاحية للمتصفح.');
+  }
+}
+
+els.startWebcamBtn.addEventListener('click', () => startWebcamStream(els.cameraSelect.value || null));
+els.cameraSelect.addEventListener('change', () => {
+  if (state.streamObj) startWebcamStream(els.cameraSelect.value);
+});
+els.stopWebcamBtn.addEventListener('click', stopAllSources);
+
 els.tabBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     stopAllSources();
@@ -219,40 +295,10 @@ function stopAllSources() {
   ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
 }
 
-els.startWebcamBtn.addEventListener('click', async () => {
-  if (!state.model) return showToast('انتظر ثواني حتى يكتمل تحميل الموديل...');
-  hideStageAlert();
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    });
-    state.streamObj = stream;
-    els.webcamVideo.srcObject = stream;
-    await els.webcamVideo.play();
-
-    els.emptyStage.classList.add('hidden');
-    els.mediaWrapper.classList.remove('hidden');
-    els.webcamVideo.classList.remove('hidden');
-    els.lockBanner.classList.remove('hidden');
-    els.startWebcamBtn.classList.add('hidden');
-    els.stopWebcamBtn.classList.remove('hidden');
-    els.forceScanBtn.disabled = false;
-
-    setMode('SCANNING');
-    updateLockBanner('الرادار نشط — وجّه الكاميرا لأي جهاز أو شخص وثبّت ثانيتين...', 0, false);
-    scheduleNextTick();
-  } catch {
-    showStageAlert('تعذر فتح الكاميرا — تأكد من صلاحية المتصفح.');
-  }
-});
-
-els.stopWebcamBtn.addEventListener('click', stopAllSources);
-
 els.connectRpiBtn.addEventListener('click', () => {
   if (!state.model) return showToast('انتظر تحميل الموديل أولاً...');
   const url = els.rpiUrlInput.value.trim();
-  if (!url) return showToast('أدخل رابط بث الراسبيري باي');
+  if (!url) return showToast('أدخل رابط بث الـ ESP32-CAM');
   hideStageAlert();
 
   els.emptyStage.classList.add('hidden');
@@ -268,13 +314,13 @@ els.connectRpiBtn.addEventListener('click', () => {
     els.forceScanBtn.disabled = false;
     if (state.mode === 'STANDBY') {
       setMode('SCANNING');
-      updateLockBanner('تم الاتصال بكاميرا العربية — الرادار نشط...', 0, false);
+      updateLockBanner('تم الاتصال بكاميرا ESP32-CAM — الرادار نشط...', 0, false);
       scheduleNextTick();
     }
   };
   els.rpiStreamImg.onerror = () => {
     stopAllSources();
-    showStageAlert('فشل الاتصال بالراسبيري باي! تأكد إن pi_stream.py شغال ومفتوح CORS.');
+    showStageAlert('فشل الاتصال ببث ESP32-CAM! تأكد من نفس الشبكة وإعداد Insecure Content (Allow) + هيدر CORS في كود الكاميرا.');
   };
 });
 
@@ -285,7 +331,6 @@ els.imageUploadInput.addEventListener('change', (e) => {
   if (!file || !state.model) return;
   stopAllSources();
   hideStageAlert();
-
   const reader = new FileReader();
   reader.onload = (evt) => {
     els.testImageEl.src = evt.target.result;
@@ -296,8 +341,7 @@ els.imageUploadInput.addEventListener('change', (e) => {
       els.forceScanBtn.disabled = false;
       const preds = await state.model.detect(els.testImageEl);
       TacticalRadar.updateTargets(preds, els.testImageEl.naturalWidth, els.testImageEl.naturalHeight);
-      const primary = choosePriorityTarget(preds);
-      await triggerDeepAnalysis(els.testImageEl, primary);
+      await triggerDeepAnalysis(els.testImageEl, choosePriorityTarget(preds));
     };
   };
   reader.readAsDataURL(file);
@@ -305,22 +349,16 @@ els.imageUploadInput.addEventListener('change', (e) => {
 });
 
 // ================================================================
-// 3. Smart Priority Target Selector (Products > Obstacles > Humans)
+// 3. Detection Loop + Human Safety Auto-Brake
 // ================================================================
 function choosePriorityTarget(validPreds) {
   if (!validPreds.length) return null;
   const nonHumans = validPreds.filter((p) => p.class !== 'person');
   if (nonHumans.length > 0) {
-    // Prefer electronics first if multiple objects exist
     const electronics = nonHumans.filter((p) => getEntityGroup(p.class) === 'electronic');
-    if (electronics.length > 0) return electronics[0];
-    return nonHumans[0];
+    return electronics[0] || nonHumans[0];
   }
-  // Only humans in frame: lock onto human if in Universal Mode
-  if (state.scanMode === 'universal') {
-    return validPreds[0];
-  }
-  return null;
+  return state.scanMode === 'universal' ? validPreds[0] : null;
 }
 
 function getActiveSourceEl() {
@@ -363,22 +401,26 @@ async function detectionTick() {
     const raw = await state.model.detect(sourceEl);
     const valid = raw.filter((p) => p.score >= state.confidenceThreshold).sort((a, b) => b.score - a.score);
 
-    // 1. Always update Tactical 2D Radar with ALL objects + humans
     TacticalRadar.updateTargets(valid, srcW, srcH);
 
-    // 2. Always run Human Safety Proximity Monitor in real time
     const personPreds = valid.filter((p) => p.class === 'person');
     state.latestHumanStatus = HumanSafety.evaluateProximity(personPreds, srcW, srcH);
     HumanSafety.updateLiveSafetyHud(state.latestHumanStatus, els.humanSafetyPill, els.humanSafetyText, playDangerBeep);
 
-    // Cooldown after closing a report
+    // AUTO-BRAKE: Immediately halt ESP32-S3 if moving forward into a human!
+    if (state.latestHumanStatus.zone === 'DANGER') {
+      if (RoverControl.triggerSafetyBrakeIfMoving()) {
+        VoiceAssistant.speak('تحذير! تم إيقاف العربية أوتوماتيكياً لوجود إنسان قريب جداً.');
+        showToast('فرامل طوارئ تلقائية — تم إيقاف العربية!');
+      }
+    }
+
     if (now < state.cooldownUntil) {
       drawVisionHud(valid, null, 0);
       updateLockBanner(`وجّه الكاميرا للهدف التالي... (${Math.ceil((state.cooldownUntil - now) / 1000)}ث)`, 0, false);
       return scheduleNextTick();
     }
 
-    // 3. Pick best Lock-On target (gives priority to devices held in hand over person!)
     const target = choosePriorityTarget(valid);
 
     if (target && state.autoLockOn) {
@@ -417,7 +459,7 @@ async function detectionTick() {
         setMode('SCANNING');
         drawVisionHud(valid, null, 0);
         updateLockBanner(
-          state.autoLockOn ? 'وجّه الكاميرا نحو أي جهاز أو شخص وثبّت ثانيتين...' : 'الوضع اليدوي — اضغط "فحص فوري الآن" أو قل بالمايك "افحص"',
+          state.autoLockOn ? 'وجّه الكاميرا نحو أي جهاز أو شخص وثبّت ثانيتين...' : 'الوضع اليدوي — اضغط "فحص فوري الآن"',
           0,
           false
         );
@@ -427,7 +469,7 @@ async function detectionTick() {
     console.error('Tick error:', err);
     if (err.name === 'SecurityError') {
       stopAllSources();
-      showStageAlert('خطأ CORS من الراسبيري باي.');
+      showStageAlert('خطأ CORS من بث الكاميرا.');
       return;
     }
   }
@@ -443,12 +485,10 @@ function updateLockBanner(text, pct, isLocking) {
 
 function drawVisionHud(predictions, lockedTarget, lockPct) {
   ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
-
   predictions.forEach((pred) => {
     const [x, y, w, h] = pred.bbox;
     const isHuman = pred.class === 'person';
     const isLocked = lockedTarget && pred === lockedTarget && lockPct > 0;
-
     let color = isHuman ? '#ef4444' : getEntityGroup(pred.class) === 'electronic' ? '#00f0ff' : '#f59e0b';
     if (isLocked && lockPct > 75) color = '#10b981';
 
@@ -466,26 +506,14 @@ function drawVisionHud(predictions, lockedTarget, lockPct) {
     ctx.stroke();
 
     if (isLocked) {
-      const cx = x + w / 2;
-      const cy = y + h / 2;
+      const cx = x + w / 2, cy = y + h / 2;
       const radius = Math.min(44, Math.max(24, Math.min(w, h) * 0.2));
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * lockPct) / 100);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 4.5;
-      ctx.stroke();
-
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 13px "JetBrains Mono", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${lockPct}%`, cx, cy + 5);
-      ctx.textAlign = 'start';
+      ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * lockPct) / 100);
+      ctx.strokeStyle = color; ctx.lineWidth = 4.5; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`${lockPct}%`, cx, cy + 5); ctx.textAlign = 'start';
     }
 
     const tagName = isHuman ? `HUMAN ${state.latestHumanStatus.distanceText}` : pred.class.toUpperCase();
@@ -493,18 +521,14 @@ function drawVisionHud(predictions, lockedTarget, lockPct) {
     ctx.font = 'bold 12px "JetBrains Mono", sans-serif';
     const tw = ctx.measureText(label).width;
     const ly = y > 28 ? y - 26 : y + 6;
-    ctx.fillStyle = 'rgba(4, 7, 15, 0.9)';
-    ctx.fillRect(x, ly, tw + 14, 22);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.3;
-    ctx.strokeRect(x, ly, tw + 14, 22);
-    ctx.fillStyle = color;
-    ctx.fillText(label, x + 7, ly + 15);
+    ctx.fillStyle = 'rgba(4, 7, 15, 0.9)'; ctx.fillRect(x, ly, tw + 14, 22);
+    ctx.strokeStyle = color; ctx.lineWidth = 1.3; ctx.strokeRect(x, ly, tw + 14, 22);
+    ctx.fillStyle = color; ctx.fillText(label, x + 7, ly + 15);
   });
 }
 
 // ================================================================
-// 4. Universal Deep AI Analysis (Products + Lab Hardware + Humans)
+// 4. Deep AI Analysis & Dossier Rendering
 // ================================================================
 els.forceScanBtn.addEventListener('click', async () => {
   const sourceEl = getActiveSourceEl();
@@ -515,6 +539,7 @@ els.forceScanBtn.addEventListener('click', async () => {
 
 async function triggerDeepAnalysis(sourceEl, hintPred) {
   clearTimeout(state.loopTimer);
+  RoverControl.stopMove(true); // Stop rover safely during deep scan
   setMode('ANALYZING');
   els.analyzingOverlay.classList.remove('hidden');
 
@@ -523,7 +548,6 @@ async function triggerDeepAnalysis(sourceEl, hintPred) {
   const proxyUrl = (localStorage.getItem('rover_proxy_url') || '').trim();
   let report = null;
 
-  // Fast-path Human Safety Dossier if COCO-SSD locked onto a person
   if (hintPred && hintPred.class === 'person') {
     VoiceAssistant.speak('تم رصد عنصر بشري قدام العربية، جاري تفعيل بروتوكول الأمان.');
     await new Promise((r) => setTimeout(r, 550));
@@ -534,7 +558,6 @@ async function triggerDeepAnalysis(sourceEl, hintPred) {
       try {
         report = await callUniversalGeminiVision(snapshotUrl, hintPred?.class || null, apiKey, proxyUrl);
         report.isAiVerified = true;
-        // If Gemini itself determines the primary subject is a human, route to Human Safety format
         if (report.entity_type === 'human') {
           const safeStatus = state.latestHumanStatus.present
             ? state.latestHumanStatus
@@ -573,36 +596,20 @@ async function callUniversalGeminiVision(dataUrl, hintClass, apiKey, proxyUrl) {
 
   const prompt = `You are the AI Vision Brain of an Egyptian university smart autonomous rover.
 Analyze the MAIN centered or held subject in this image${hintClass ? ` (detector hint: "${hintClass}")` : ''}.
-Classify "entity_type" strictly as one of:
-- "product" (smartphone, laptop, mouse, keyboard, smartwatch, earbuds, monitor, bag, bottle, everyday commercial item)
-- "hardware_component" (Arduino, Raspberry Pi, ESP32, breadboard, sensor, multimeter, motor driver, soldering iron, PCB)
-- "human" (if a person is the primary subject and NO object is being held up to the camera)
-- "obstacle" (chair, table, wall, door, furniture obstacle)
-
+Classify "entity_type" strictly as one of: "product" | "hardware_component" | "human" | "obstacle".
 Return ONLY valid JSON:
 {
   "entity_type": "product | hardware_component | human | obstacle",
-  "brand_and_model": "Exact Brand & Model in English (or Human Subject if human)",
+  "brand_and_model": "Exact Brand & Model in English",
   "ar_name": "الاسم الواضح بالعربية",
   "category": "Short English category",
-  "description_ar": "وصف تقني دقيق في جملتين بالعربية يشمل ما يظهر في الصورة.",
+  "description_ar": "وصف تقني دقيق في جملتين بالعربية.",
   "voice_summary_eg": "ملخص طبيعي ولطيف بالعامية المصرية المحترمة (3 جمل كحد أقصى) كمهندس يعرض أمام الدكاترة. لو منتج أو قطعة هاردوير اذكر السعر في مصر وأشهر مكان للشراء، ولو إنسان رحب بيه واذكر بروتوكول الأمان فقط.",
-  "prices_egp": {
-    "new_range": "Realistic Egypt price in EGP (or N/A if human)",
-    "used_range": "Used Egypt price in EGP (or N/A)",
-    "price_tier": "الفئة السعرية"
-  },
-  "variants_and_types": ["نوع أو إصدار 1", "نوع أو إصدار 2", "نوع أو إصدار 3"],
-  "specs": {
-    "المواصفة 1": "القيمة",
-    "المواصفة 2": "القيمة",
-    "المواصفة 3": "القيمة",
-    "المواصفة 4": "القيمة",
-    "المواصفة 5": "القيمة",
-    "المواصفة 6": "القيمة"
-  },
-  "physical_places_egypt": ["أشهر مكان بيع في مصر 1 (لمنتجات الإلكترونيات: مول البستان/بي تك، للقطع الهندسية: RAM Electronics/باب اللوق)", "مكان 2", "مكان 3"],
-  "search_query": "Clean short English search query for Egyptian online stores"
+  "prices_egp": { "new_range": "Egypt price in EGP", "used_range": "Used EGP", "price_tier": "الفئة السعرية" },
+  "variants_and_types": ["نوع 1", "نوع 2", "نوع 3"],
+  "specs": { "المواصفة 1": "القيمة", "المواصفة 2": "القيمة", "المواصفة 3": "القيمة", "المواصفة 4": "القيمة" },
+  "physical_places_egypt": ["مكان بيع في مصر 1", "مكان 2", "مكان 3"],
+  "search_query": "Clean English search query"
 }`;
 
   const payload = {
@@ -618,86 +625,48 @@ Return ONLY valid JSON:
         : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const headers = { 'Content-Type': 'application/json' };
       if (!proxyUrl && apiKey) headers['x-goog-api-key'] = apiKey;
-
       const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
       if (!res.ok) { lastErr = new Error(`${model} HTTP ${res.status}`); continue; }
       const json = await res.json();
       const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       return JSON.parse(rawText.replace(/```json|```/gi, '').trim());
-    } catch (e) {
-      lastErr = e;
-    }
+    } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('Gemini request failed');
 }
 
-// ================================================================
-// 5. Render Full Dossier (Adapts to Product / Hardware / Human)
-// ================================================================
 function openTargetDossier(r) {
   setMode('REPORT');
   const isHuman = r.entity_type === 'human';
   els.dossierBadge.className = `dossier-pill ${isHuman ? 'human' : ''}`;
-  els.dossierBadge.textContent = isHuman
-    ? 'HUMAN SAFETY PROTOCOL DOSSIER'
-    : r.entity_type === 'hardware_component'
-    ? 'ELECTRONICS HARDWARE DOSSIER'
-    : r.isAiVerified
-    ? 'AI VERIFIED PRODUCT DOSSIER'
-    : 'LOCAL SPEC DOSSIER';
+  els.dossierBadge.textContent = isHuman ? 'HUMAN SAFETY PROTOCOL DOSSIER' : r.isAiVerified ? 'AI VERIFIED DOSSIER' : 'LOCAL SPEC DOSSIER';
   els.dossierModelTitle.textContent = r.brand_and_model;
 
-  const specsHtml = Object.entries(r.specs || {})
-    .map(([k, v]) => `<div class="spec-box"><div class="k ar-text">${k}</div><div class="v ar-text">${v}</div></div>`)
-    .join('');
+  const specsHtml = Object.entries(r.specs || {}).map(([k, v]) => `<div class="spec-box"><div class="k ar-text">${k}</div><div class="v ar-text">${v}</div></div>`).join('');
   const variantsHtml = (r.variants_and_types || []).map((v) => `<li class="ar-text">${v}</li>`).join('');
 
-  let topMetricsHtml = '';
-  let bottomMarketSection = '';
-
+  let topMetricsHtml = '', bottomMarketSection = '';
   if (isHuman) {
     const sp = r.safety_profile || {};
     topMetricsHtml = `
       <div class="price-cards-row">
-        <div class="price-card ${sp.zone === 'DANGER' ? 'danger-box' : 'highlight'}">
-          <div class="lbl">حالة الأمان</div>
-          <div class="val ar-text">${sp.zone_ar || 'SAFE ZONE'}</div>
-        </div>
-        <div class="price-card neutral">
-          <div class="lbl">المسافة التقديرية</div>
-          <div class="val mono">${sp.distance || '~1.5m'}</div>
-        </div>
-        <div class="price-card neutral">
-          <div class="lbl">عدد الأشخاص</div>
-          <div class="val mono">${sp.people_count || 1}</div>
-        </div>
+        <div class="price-card ${sp.zone === 'DANGER' ? 'danger-box' : 'highlight'}"><div class="lbl">حالة الأمان</div><div class="val ar-text">${sp.zone_ar || 'SAFE'}</div></div>
+        <div class="price-card neutral"><div class="lbl">المسافة التقديرية</div><div class="val mono">${sp.distance || '~1.5m'}</div></div>
+        <div class="price-card neutral"><div class="lbl">عدد الأشخاص</div><div class="val mono">${sp.people_count || 1}</div></div>
       </div>`;
   } else {
     topMetricsHtml = `
       <div class="price-cards-row">
-        <div class="price-card highlight">
-          <div class="lbl">متوسط السعر جديد في مصر</div>
-          <div class="val mono">${r.prices_egp?.new_range || '—'}</div>
-        </div>
-        <div class="price-card">
-          <div class="lbl">متوسط السعر مستعمل</div>
-          <div class="val mono">${r.prices_egp?.used_range || '—'}</div>
-        </div>
-        <div class="price-card neutral">
-          <div class="lbl">الفئة السعرية</div>
-          <div class="val ar-text">${r.prices_egp?.price_tier || '—'}</div>
-        </div>
+        <div class="price-card highlight"><div class="lbl">متوسط السعر جديد في مصر</div><div class="val mono">${r.prices_egp?.new_range || '—'}</div></div>
+        <div class="price-card"><div class="lbl">متوسط السعر مستعمل</div><div class="val mono">${r.prices_egp?.used_range || '—'}</div></div>
+        <div class="price-card neutral"><div class="lbl">الفئة السعرية</div><div class="val ar-text">${r.prices_egp?.price_tier || '—'}</div></div>
       </div>`;
-
     const stores = buildEgyptStoreLinks(r.search_query || r.brand_and_model, r.entity_type);
     const placesHtml = (r.physical_places_egypt || []).map((p) => `<li class="ar-text">${p}</li>`).join('');
-    const storesHtml = stores
-      .map((s) => `<a href="${s.url}" target="_blank" rel="noopener" class="store-link-btn"><span>${s.name}</span>${ICON_EXT}</a>`)
-      .join('');
-
+    const storesHtml = stores.map((s) => `<a href="${s.url}" target="_blank" rel="noopener" class="store-link-btn"><span>${s.name}</span>${ICON_EXT}</a>`).join('');
     bottomMarketSection = `
       <div class="d-section">
-        <h3 class="ar-text"><span>أماكن البيع والشراء في مصر (محلات + أونلاين)</span><span class="mono">EGYPT MARKET</span></h3>
+        <h3 class="ar-text"><span>أماكن البيع والشراء في مصر</span><span class="mono">EGYPT MARKET</span></h3>
         <ul class="bullet-list" style="margin-bottom:10px;">${placesHtml}</ul>
         <div class="store-links-grid">${storesHtml}</div>
       </div>`;
@@ -705,40 +674,25 @@ function openTargetDossier(r) {
 
   els.dossierBody.innerHTML = `
     <div class="dossier-top-grid">
-      <div class="dossier-photo-box">
-        <img src="${r.snapshot}" alt="${r.brand_and_model}" />
-        <span class="photo-tag">${r.category}</span>
-      </div>
+      <div class="dossier-photo-box"><img src="${r.snapshot}" alt="${r.brand_and_model}" /><span class="photo-tag">${r.category}</span></div>
       <div class="dossier-overview">
         <div>
           <span class="spec-badge ${isHuman ? 'human' : ''}">${r.category}</span>
-          <h3 class="ar-text" style="font-size:1.22rem; color:${isHuman ? '#fca5a5' : 'var(--cyan)'}; margin-top:2px;">${r.ar_name}</h3>
-          <p class="ar-text" style="font-size:0.86rem; color:#cbd5e1; margin-top:5px;">${r.description_ar}</p>
+          <h3 class="ar-text" style="font-size:1.22rem;color:${isHuman ? '#fca5a5' : 'var(--cyan)'};margin-top:2px;">${r.ar_name}</h3>
+          <p class="ar-text" style="font-size:0.86rem;color:#cbd5e1;margin-top:5px;">${r.description_ar}</p>
         </div>
         <div class="voice-quote-box">
-          <div class="voice-quote-head ar-text">
-            <span>التقرير الصوتي باللهجة المصرية</span>
-            <span class="mono">AR-EG VOICE</span>
-          </div>
+          <div class="voice-quote-head ar-text"><span>التقرير الصوتي باللهجة المصرية</span><span class="mono">AR-EG VOICE</span></div>
           <p class="ar-text">${r.voice_summary_eg}</p>
         </div>
         ${topMetricsHtml}
       </div>
     </div>
-
     <div class="dossier-sections-grid">
-      <div class="d-section">
-        <h3 class="ar-text"><span>${isHuman ? 'بيانات بروتوكول الأمان' : 'المواصفات التقنية الكاملة'}</span><span class="mono">TELEMETRY</span></h3>
-        <div class="specs-grid">${specsHtml}</div>
-      </div>
-      <div class="d-section">
-        <h3 class="ar-text"><span>${isHuman ? 'قواعد التعامل مع البشر' : 'الأنواع والإصدارات في السوق'}</span><span class="mono">DETAILS</span></h3>
-        <ul class="bullet-list">${variantsHtml}</ul>
-      </div>
+      <div class="d-section"><h3 class="ar-text"><span>${isHuman ? 'بيانات بروتوكول الأمان' : 'المواصفات التقنية'}</span><span class="mono">TELEMETRY</span></h3><div class="specs-grid">${specsHtml}</div></div>
+      <div class="d-section"><h3 class="ar-text"><span>${isHuman ? 'قواعد الأمان' : 'الأنواع والإصدارات'}</span><span class="mono">DETAILS</span></h3><ul class="bullet-list">${variantsHtml}</ul></div>
     </div>
-
-    ${bottomMarketSection}
-  `;
+    ${bottomMarketSection}`;
 
   els.productReportModal.classList.remove('hidden');
   VoiceAssistant.speak(r.voice_summary_eg);
@@ -755,11 +709,7 @@ function renderSidebarSummary(r) {
         <h3>${r.brand_and_model}</h3>
         <div class="ar-name">${r.ar_name}</div>
       </div>
-    </div>
-    <button class="btn primary" style="width:100%;" onclick="reopenReport('${r.id}')">
-      <span class="ar-inline">فتح التقرير الكامل</span>
-    </button>
-  `;
+    </div>`;
 }
 
 function renderArchiveTable() {
@@ -767,35 +717,30 @@ function renderArchiveTable() {
     els.logTableBody.innerHTML = `<tr class="empty-row"><td colspan="6">لم يتم تسجيل أي أهداف بعد — ابدأ التشغيل.</td></tr>`;
     return;
   }
-  els.logTableBody.innerHTML = state.reportLog
-    .map((r) => {
-      const isHuman = r.entity_type === 'human';
-      const metric = isHuman
-        ? `<span style="color:#fca5a5">${r.safety_profile?.zone || 'SAFE'} (${r.safety_profile?.distance || '—'})</span>`
-        : `<span class="emerald"><strong>${r.prices_egp?.new_range || '—'}</strong></span>`;
-      return `
-        <tr>
-          <td><img src="${r.snapshot}" class="log-thumb" alt="${r.brand_and_model}" /></td>
-          <td><strong>${r.brand_and_model}</strong><br/><span class="ar-inline" style="font-size:0.76rem;color:var(--cyan)">${r.ar_name}</span></td>
-          <td><span class="spec-badge ${isHuman ? 'human' : ''}">${r.category}</span></td>
-          <td class="mono">${metric}</td>
-          <td class="mono" style="color:var(--text-muted)">${r.timestamp}</td>
-          <td><button class="btn ghost small" onclick="reopenReport('${r.id}')">Open</button></td>
-        </tr>`;
-    })
-    .join('');
+  els.logTableBody.innerHTML = state.reportLog.map((r) => {
+    const isHuman = r.entity_type === 'human';
+    const metric = isHuman
+      ? `<span style="color:#fca5a5">${r.safety_profile?.zone || 'SAFE'} (${r.safety_profile?.distance || '—'})</span>`
+      : `<span class="emerald"><strong>${r.prices_egp?.new_range || '—'}</strong></span>`;
+    return `
+      <tr>
+        <td><img src="${r.snapshot}" class="log-thumb" alt="${r.brand_and_model}" /></td>
+        <td><strong>${r.brand_and_model}</strong><br/><span class="ar-inline" style="font-size:0.76rem;color:var(--cyan)">${r.ar_name}</span></td>
+        <td><span class="spec-badge ${isHuman ? 'human' : ''}">${r.category}</span></td>
+        <td class="mono">${metric}</td>
+        <td class="mono" style="color:var(--text-muted)">${r.timestamp}</td>
+        <td><button class="btn ghost small" onclick="reopenReport('${r.id}')">Open</button></td>
+      </tr>`;
+  }).join('');
 }
 
 window.reopenReport = function (id) {
   const item = state.reportLog.find((x) => String(x.id) === String(id));
-  if (item) {
-    state.currentReport = item;
-    openTargetDossier(item);
-  }
+  if (item) { state.currentReport = item; openTargetDossier(item); }
 };
 
 // ================================================================
-// 6. Controls, Settings & Exports
+// 5. Settings, Voice Picker & Exports
 // ================================================================
 els.openFullReportBtn.addEventListener('click', () => { if (state.currentReport) openTargetDossier(state.currentReport); });
 els.replayVoiceBtn.addEventListener('click', () => {
@@ -807,17 +752,12 @@ els.resumeScanBtn.addEventListener('click', () => {
   els.productReportModal.classList.add('hidden');
   resetLockState();
   state.cooldownUntil = Date.now() + 2800;
-  if (state.activeSource === 'webcam' || state.activeSource === 'rpi') {
-    setMode('SCANNING');
-    scheduleNextTick();
-  } else {
-    setMode('STANDBY');
-  }
+  if (state.activeSource === 'webcam' || state.activeSource === 'rpi') { setMode('SCANNING'); scheduleNextTick(); }
+  else setMode('STANDBY');
 });
 
 els.micCommandBtn.addEventListener('click', () => VoiceAssistant.toggleListening());
 els.speakSummaryBtn.addEventListener('click', () => VoiceAssistant.speak(MissionReport.getSpokenSummaryEgyptian(state.reportLog)));
-
 els.voiceToggleBtn.addEventListener('click', () => {
   const next = !VoiceAssistant.isEnabled();
   VoiceAssistant.setEnabled(next);
@@ -837,26 +777,18 @@ els.fullscreenBtn.addEventListener('click', () => {
 });
 
 els.exportPdfBtn.addEventListener('click', () => {
-  if (!MissionReport.exportPrintablePdf(state.reportLog)) {
-    showToast('اسمح بفتح النوافذ المنبثقة (Pop-ups) لطباعة تقرير PDF');
-  }
+  if (!MissionReport.exportPrintablePdf(state.reportLog)) showToast('اسمح بالـ Pop-ups لطباعة تقرير PDF');
 });
-
 els.exportCsvBtn.addEventListener('click', () => {
   if (!state.reportLog.length) return showToast('الأرشيف فارغ');
   const headers = ['Target', 'Arabic Name', 'Type', 'Category', 'Egypt Price / Safety', 'Time'];
   const lines = state.reportLog.map((r) => [
     r.brand_and_model, r.ar_name, r.entity_type, r.category,
-    r.entity_type === 'human' ? (r.safety_profile?.zone_ar || 'Human') : (r.prices_egp?.new_range || ''),
-    r.timestamp
+    r.entity_type === 'human' ? (r.safety_profile?.zone_ar || 'Human') : (r.prices_egp?.new_range || ''), r.timestamp
   ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
   const blob = new Blob(['\uFEFF' + [headers.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `rover-mission-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `rover-mission-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
 });
-
 els.clearLogBtn.addEventListener('click', () => {
   state.reportLog = [];
   MissionReport.renderAnalyticsWidget(els.analyticsContainer, state.reportLog);
@@ -872,29 +804,40 @@ function refreshSettingsUi() {
   els.aiModelSelect.value = model;
   els.proxyUrlInput.value = proxy;
   els.aiKeyDot.classList.toggle('configured', Boolean(key || proxy));
+  VoiceAssistant.populateVoiceDropdown();
 }
 
 els.settingsBtn.addEventListener('click', () => { refreshSettingsUi(); els.aiSettingsModal.classList.remove('hidden'); });
 els.closeSettingsBtn.addEventListener('click', () => els.aiSettingsModal.classList.add('hidden'));
 els.aiSettingsModal.addEventListener('click', (e) => { if (e.target === els.aiSettingsModal) els.aiSettingsModal.classList.add('hidden'); });
+
+els.voiceSelect.addEventListener('change', () => {
+  localStorage.setItem('rover_voice_name', els.voiceSelect.value);
+});
+els.testVoiceBtn.addEventListener('click', () => {
+  localStorage.setItem('rover_voice_name', els.voiceSelect.value);
+  VoiceAssistant.speak('أهلاً بيك يا هندسة! نظام الرؤية والتحكم في العربية شغال وجاهز لعرض المشروع قدام الدكاترة.');
+});
+
 els.saveSettingsBtn.addEventListener('click', () => {
   const k = els.apiKeyInput.value.trim();
   const p = els.proxyUrlInput.value.trim();
   if (k) localStorage.setItem('rover_gemini_key', k); else localStorage.removeItem('rover_gemini_key');
   if (p) localStorage.setItem('rover_proxy_url', p); else localStorage.removeItem('rover_proxy_url');
   localStorage.setItem('rover_gemini_model', els.aiModelSelect.value);
+  localStorage.setItem('rover_voice_name', els.voiceSelect.value);
   refreshSettingsUi();
   els.aiSettingsModal.classList.add('hidden');
-  showToast('تم حفظ الإعدادات بنجاح');
+  showToast('تم حفظ إعدادات الصوت والذكاء الاصطناعي');
 });
 
 els.copyMagicLinkBtn.addEventListener('click', async () => {
   const k = els.apiKeyInput.value.trim() || localStorage.getItem('rover_gemini_key') || '';
   const m = els.aiModelSelect.value || 'gemini-2.5-flash';
   const p = els.proxyUrlInput.value.trim() || localStorage.getItem('rover_proxy_url') || '';
-  if (!k && !p) return showToast('أدخل المفتاح أولاً');
+  if (!k && !p) return showToast('أدخل مفتاح Gemini أولاً');
   const magicUrl = `${window.location.origin}${window.location.pathname}#setup=${encodeURIComponent(btoa(JSON.stringify({ k, m, p })))}`;
-  try { await navigator.clipboard.writeText(magicUrl); showToast('تم نسخ رابط التشغيل السريع للأجهزة التانية!'); }
+  try { await navigator.clipboard.writeText(magicUrl); showToast('تم نسخ رابط التشغيل السريع!'); }
   catch { prompt('انسخ الرابط ده:', magicUrl); }
 });
 
@@ -910,8 +853,7 @@ function captureSnapshot(sourceEl, maxDim = 820) {
   const sh = sourceEl.videoHeight || sourceEl.naturalHeight || 480;
   const scale = Math.min(1, maxDim / Math.max(sw, sh));
   const c = document.createElement('canvas');
-  c.width = Math.round(sw * scale);
-  c.height = Math.round(sh * scale);
+  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
   c.getContext('2d').drawImage(sourceEl, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.85);
 }
@@ -920,8 +862,7 @@ function playLockTone() {
   try {
     if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const osc = state.audioCtx.createOscillator(), g = state.audioCtx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(660, state.audioCtx.currentTime);
+    osc.type = 'triangle'; osc.frequency.setValueAtTime(660, state.audioCtx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(1320, state.audioCtx.currentTime + 0.14);
     g.gain.setValueAtTime(0.06, state.audioCtx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + 0.18);
@@ -934,8 +875,7 @@ function playDangerBeep() {
   try {
     if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const osc = state.audioCtx.createOscillator(), g = state.audioCtx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(520, state.audioCtx.currentTime);
+    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(520, state.audioCtx.currentTime);
     g.gain.setValueAtTime(0.04, state.audioCtx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + 0.22);
     osc.connect(g); g.connect(state.audioCtx.destination);
@@ -947,10 +887,8 @@ function showStageAlert(msg) { els.stageAlert.textContent = msg; els.stageAlert.
 function hideStageAlert() { els.stageAlert.classList.add('hidden'); }
 let toastTimer = null;
 function showToast(msg) {
-  els.toast.textContent = msg;
-  els.toast.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3200);
+  els.toast.textContent = msg; els.toast.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3200);
 }
 
 boot();
