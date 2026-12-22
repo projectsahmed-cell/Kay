@@ -523,3 +523,84 @@ svg { flex-shrink: 0; }
 .unknown-icon { width: 48px; height: 48px; color: var(--amber); }
 .unknown-card h3 { font-size: 1.15rem; color: #fde68a; }
 .unknown-card p { font-size: 0.88rem; color: #e2e8f0; max-width: 560px; line-height: 1.8; }
+
+/* === v7.0 VIP Face Recognition & Royal Gold Welcome Dossier === */
+.vip-header-btn {
+  border-color: rgba(251, 191, 36, 0.45) !important;
+  color: #fbbf24 !important;
+  background: rgba(251, 191, 36, 0.08) !important;
+}
+.vip-header-btn:hover {
+  background: rgba(251, 191, 36, 0.2) !important;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.28) !important;
+}
+.vip-count-badge {
+  position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px;
+  border-radius: 99px; background: #f59e0b; color: #04070f;
+  font-size: 0.64rem; font-weight: 800; display: grid; place-items: center; padding: 0 4px;
+}
+
+.vip-modal-card { max-width: 820px; border-color: rgba(251, 191, 36, 0.5) !important; }
+.vip-gold-pill {
+  background: rgba(251, 191, 36, 0.2) !important;
+  border-color: rgba(251, 191, 36, 0.6) !important;
+  color: #fde68a !important;
+}
+.btn.vip-gold-btn {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #080e1d; font-weight: 800; padding: 10px 16px;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.3);
+}
+.btn.vip-gold-btn:hover { filter: brightness(1.1); }
+
+.vip-intro {
+  background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.35);
+  border-right: 4px solid #f59e0b; padding: 10px 14px; border-radius: 10px;
+  font-size: 0.85rem; color: #fef3c7;
+}
+.vip-form { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.vip-form-grid { display: grid; grid-template-columns: 200px 1fr; gap: 14px; }
+.vip-photo-picker { display: flex; flex-direction: column; gap: 8px; }
+.vip-photo-preview {
+  height: 195px; border-radius: 12px; border: 1px dashed rgba(251, 191, 36, 0.45);
+  background: rgba(4, 7, 15, 0.75); display: grid; place-items: center;
+  overflow: hidden; font-size: 0.78rem; color: var(--text-muted); text-align: center; padding: 10px;
+}
+.vip-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+.vip-photo-btns { display: flex; gap: 6px; }
+
+.vip-list-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.vip-list-head h3 { font-size: 0.94rem; color: #fde68a; }
+.vip-list-wrap { display: flex; flex-direction: column; gap: 9px; max-height: 270px; overflow-y: auto; }
+.vip-empty { text-align: center; padding: 20px; color: var(--text-muted); font-size: 0.84rem; background: rgba(4, 7, 15, 0.45); border-radius: 10px; }
+
+.vip-item-card {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  background: var(--bg-card); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: 12px;
+}
+.vip-avatar { width: 58px; height: 58px; border-radius: 12px; object-fit: cover; border: 2px solid #f59e0b; flex-shrink: 0; }
+.vip-item-info { flex: 1; min-width: 0; }
+.vip-item-info h4 { font-size: 0.95rem; color: #fff; }
+.vip-role-tag { display: inline-block; font-size: 0.72rem; color: #fde68a; background: rgba(251, 191, 36, 0.14); padding: 1px 8px; border-radius: 99px; margin-top: 2px; }
+.vip-bio-txt { font-size: 0.76rem; color: var(--text-muted); margin-top: 3px; }
+.vip-item-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* Royal Gold Theme for Matched VIP Dossier */
+.dossier-card.vip-royal {
+  border-color: rgba(251, 191, 36, 0.75) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 46px rgba(251, 191, 36, 0.2) !important;
+}
+.vip-welcome-banner {
+  display: flex; align-items: center; gap: 14px; padding: 13px 16px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(0, 240, 255, 0.08));
+  border: 1px solid rgba(251, 191, 36, 0.55); direction: rtl;
+}
+.vip-welcome-banner img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 2px solid #fbbf24; flex-shrink: 0; }
+.vip-welcome-banner h3 { font-size: 1.15rem; color: #fde68a; }
+.vip-welcome-banner p { font-size: 0.84rem; color: #f8fafc; }
+.spec-badge.vip { background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+
+@media (max-width: 720px) {
+  .vip-form-grid { grid-template-columns: 1fr; }
+  .vip-photo-preview { height: 150px; }
+}

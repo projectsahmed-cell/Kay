@@ -1,6 +1,5 @@
 /**
- * ROVER VISION OS v5.0 — Interactive Hardware, Wiring & Arduino Firmware Guide
- * Explains ESP32-S3 flashing, L298N wiring, Hotspot networking & 1-click C++ code copy
+ * ROVER VISION OS v7.0 — Self-Binding Hardware, Wiring & Arduino C++ Firmware Guide
  */
 window.HardwareGuide = (function () {
   const ESP32_FIRMWARE_CODE = `#include <WiFi.h>
@@ -89,6 +88,30 @@ void loop() {
   delay(5);
 }`;
 
+  let toastCb = null;
+
+  function openModal() {
+    const modal = document.getElementById('hardwareGuideModal');
+    const body = document.getElementById('hardwareGuideBody');
+    if (!modal || !body) return;
+    renderGuideContent(body, toastCb);
+    modal.classList.remove('hidden');
+  }
+
+  function closeModal() {
+    document.getElementById('hardwareGuideModal')?.classList.add('hidden');
+  }
+
+  function init(onToast) {
+    toastCb = onToast;
+    document.getElementById('openGuideBtn')?.addEventListener('click', openModal);
+    document.getElementById('closeGuideBtn')?.addEventListener('click', closeModal);
+    const modal = document.getElementById('hardwareGuideModal');
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+  }
+
   function renderGuideContent(bodyEl, onToast) {
     if (!bodyEl) return;
     bodyEl.innerHTML = `
@@ -153,8 +176,7 @@ void loop() {
       </div>
     `;
 
-    const copyBtn = bodyEl.querySelector('#copyFirmwareBtn');
-    copyBtn?.addEventListener('click', async () => {
+    bodyEl.querySelector('#copyFirmwareBtn')?.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(ESP32_FIRMWARE_CODE);
         onToast?.('تم نسخ كود الـ C++ بنجاح! الصقه في Arduino IDE');
@@ -164,5 +186,5 @@ void loop() {
     });
   }
 
-  return { renderGuideContent };
+  return { init, openModal, closeModal, renderGuideContent };
 })();

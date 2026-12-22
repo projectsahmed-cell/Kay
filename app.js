@@ -1,8 +1,5 @@
 // ================================================================
-// ROVER VISION OS v6.0 — Universal Multi-Object Vision Orchestrator
-// Features: Multi-Object Scene Detection, Tablet/Everyday Fix,
-//           Honest Unknown Gate, Witty Egyptian AI + Academic Mode,
-//           Ultra Precision XAI, ESP32-S3 Drive + Auto-Brake
+// ROVER VISION OS v7.0 — Full Autonomous Vision & VIP Welcome Suite
 // ================================================================
 
 const LOCK_DURATION_MS = 2200;
@@ -13,7 +10,7 @@ const state = {
   activeSource: 'webcam',
   mode: 'STANDBY',
   scanMode: 'universal',
-  personaMode: 'witty', // 'witty' | 'academic'
+  personaMode: 'witty',
   autoLockOn: true,
   confidenceThreshold: 0.62,
   streamObj: null,
@@ -98,6 +95,7 @@ const els = {
   logTableBody: document.getElementById('logTableBody'),
 
   productReportModal: document.getElementById('productReportModal'),
+  dossierCardRoot: document.getElementById('dossierCardRoot'),
   dossierBadge: document.getElementById('dossierBadge'),
   dossierModelTitle: document.getElementById('dossierModelTitle'),
   dossierBody: document.getElementById('dossierBody'),
@@ -124,7 +122,7 @@ const ICON_SOUND_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 const ICON_EXT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`;
 
 // ================================================================
-// 1. Startup & Module Wiring
+// 1. Startup & All Modules Init
 // ================================================================
 function checkMagicLinkImport() {
   try {
@@ -149,6 +147,16 @@ async function boot() {
     els.personaModeSelect.value = savedPersona;
   }
 
+  // Self-binding Hardware Guide + VIP People Registry
+  if (window.HardwareGuide) HardwareGuide.init(showToast);
+  if (window.VIPRegistry) {
+    VIPRegistry.init({
+      getActiveSourceEl: () => getActiveSourceEl(),
+      onToast: showToast,
+      onSpeak: (txt) => VoiceAssistant.speak(txt)
+    });
+  }
+
   TacticalRadar.init(els.tacticalRadarCanvas);
   MissionReport.renderAnalyticsWidget(els.analyticsContainer, state.reportLog);
 
@@ -159,8 +167,7 @@ async function boot() {
       onOpen: () => { clearTimeout(state.loopTimer); RoverControl.stopMove(true); },
       onClose: () => {
         if ((state.activeSource === 'webcam' || state.activeSource === 'rpi') && getActiveSourceEl()) {
-          setMode('SCANNING');
-          scheduleNextTick();
+          setMode('SCANNING'); scheduleNextTick();
         }
       },
       onRequestCameraStart: async () => {
@@ -219,8 +226,8 @@ async function boot() {
     await tf.ready();
     state.model = await cocoSsd.load({ base: 'mobilenet_v2' });
     els.modelDot.className = 'status-dot ready';
-    els.modelStatusText.textContent = 'Vision Suite v6 Ready';
-    showToast('النظام جاهز! يرصد كل العناصر في الصورة ويدردش بالمصري');
+    els.modelStatusText.textContent = 'Vision v7 Ready';
+    showToast('النظام جاهز! تقدر تضيف صور الدكاترة من أيقونة VIP الذهبية فوق');
   } catch (err) {
     console.error(err);
     els.modelDot.className = 'status-dot error';
@@ -235,7 +242,7 @@ function setMode(m) {
 }
 
 // ================================================================
-// 2. USB Camera Selector + Source Switching
+// 2. USB Camera Selector & Media Sources
 // ================================================================
 async function populateCameraList(activeDeviceId = null) {
   try {
@@ -275,7 +282,7 @@ async function startWebcamStream(deviceId = null) {
     els.forceScanBtn.disabled = false;
 
     setMode('SCANNING');
-    updateLockBanner('الرادار نشط — ثبّت على أي عنصر أو اضغط "فحص فوري الآن" لأي شيء...', 0, false);
+    updateLockBanner('الرادار نشط — ثبّت على أي شخص أو جهاز للفحص والترحيب...', 0, false);
     scheduleNextTick();
   } catch {
     showStageAlert('تعذر فتح الكاميرا — تأكد من إعطاء الصلاحية للمتصفح.');
@@ -362,7 +369,6 @@ els.imageUploadInput.addEventListener('change', (e) => {
       els.mediaWrapper.classList.remove('hidden');
       els.testImageEl.classList.remove('hidden');
       els.forceScanBtn.disabled = false;
-      // Always run Universal Multi-Object Scene Analysis on uploaded photos
       await triggerDeepAnalysis(els.testImageEl, null, true);
     };
   };
@@ -391,10 +397,7 @@ function getActiveSourceEl() {
 }
 
 function resetLockState() {
-  state.lockTargetClass = null;
-  state.lockStartTime = 0;
-  state.lockLastSeenTime = 0;
-  state.lockBestPred = null;
+  state.lockTargetClass = null; state.lockStartTime = 0; state.lockLastSeenTime = 0; state.lockBestPred = null;
 }
 
 function scheduleNextTick() {
@@ -414,8 +417,7 @@ async function detectionTick() {
   if (!srcW || !srcH) return scheduleNextTick();
 
   if (els.overlayCanvas.width !== srcW || els.overlayCanvas.height !== srcH) {
-    els.overlayCanvas.width = srcW;
-    els.overlayCanvas.height = srcH;
+    els.overlayCanvas.width = srcW; els.overlayCanvas.height = srcH;
   }
 
   try {
@@ -453,8 +455,8 @@ async function detectionTick() {
 
         setMode('LOCKING');
         drawVisionHud(valid, target, pct);
-        const targetAr = target.class === 'person' ? 'مشهد / عنصر بشري' : 'جهاز / عنصر';
-        updateLockBanner(`ثبّت الكاميرا على (${targetAr})... جاري التركيز`, pct, true);
+        const targetAr = target.class === 'person' ? 'شخص / VIP' : 'عنصر / جهاز';
+        updateLockBanner(`ثبّت الكاميرا على (${targetAr})... جاري التحقق`, pct, true);
 
         if (elapsed >= LOCK_DURATION_MS) {
           playLockTone();
@@ -468,7 +470,7 @@ async function detectionTick() {
         state.lockBestPred = target;
         setMode('LOCKING');
         drawVisionHud(valid, target, 8);
-        updateLockBanner('تم رصد هدف — ثبّت الكاميرا لحظة للفحص الشامل...', 8, true);
+        updateLockBanner('تم رصد هدف — ثبّت الكاميرا لحظة...', 8, true);
       }
     } else {
       if (state.lockTargetClass && now - state.lockLastSeenTime < 450) {
@@ -479,7 +481,7 @@ async function detectionTick() {
         setMode('SCANNING');
         drawVisionHud(valid, null, 0);
         updateLockBanner(
-          state.autoLockOn ? 'ثبّت الكاميرا على أي شيء (تابلت، نضارة، مفاتيح، موبايل) أو اضغط فحص فوري...' : 'الوضع اليدوي — اضغط "فحص فوري الآن"',
+          state.autoLockOn ? 'ثبّت الكاميرا على أي شخصية (VIP) أو جهاز أو اضغط فحص فوري...' : 'الوضع اليدوي — اضغط "فحص فوري الآن"',
           0,
           false
         );
@@ -541,13 +543,12 @@ function drawVisionHud(predictions, lockedTarget, lockPct) {
 }
 
 // ================================================================
-// 4. Universal Multi-Object Deep Analysis
+// 4. Universal Multi-Object + VIP Face Matching Analysis
 // ================================================================
 els.forceScanBtn.addEventListener('click', async () => {
   const sourceEl = getActiveSourceEl();
   if (!sourceEl) return showToast('شغّل الكاميرا أو ارفع صورة أولاً');
   playLockTone();
-  // Force full AI scene scan so glasses, keys, tablets, etc. are ALWAYS caught!
   await triggerDeepAnalysis(sourceEl, null, true);
 });
 
@@ -561,6 +562,7 @@ async function triggerDeepAnalysis(sourceEl, hintPred, isManualForce = false) {
   const apiKey = (localStorage.getItem('rover_gemini_key') || '').trim();
   const proxyUrl = (localStorage.getItem('rover_proxy_url') || '').trim();
   const hasAi = Boolean(apiKey || proxyUrl);
+  const vipList = window.VIPRegistry ? VIPRegistry.getAll() : [];
 
   let primaryReport = null;
 
@@ -570,13 +572,21 @@ async function triggerDeepAnalysis(sourceEl, hintPred, isManualForce = false) {
         apiKey,
         proxyUrl,
         personaMode: state.personaMode,
-        modelPref: localStorage.getItem('rover_gemini_model') || 'gemini-2.5-flash'
+        modelPref: localStorage.getItem('rover_gemini_model') || 'gemini-2.5-flash',
+        vipList
       });
 
-      // Normalize all detected items in the scene
       const items = (bundle.items || []).map((item) => {
         item.isAiVerified = true;
         item.snapshot = snapshotUrl;
+
+        // Check VIP Match!
+        if (item.entity_type === 'vip_human' && item.matched_vip_id && window.VIPRegistry) {
+          const matchedVip = VIPRegistry.getById(item.matched_vip_id);
+          if (matchedVip) {
+            return VIPRegistry.buildVipDossier(matchedVip, snapshotUrl, item, state.latestHumanStatus);
+          }
+        }
         if (item.entity_type === 'human') {
           const hs = state.latestHumanStatus.present
             ? state.latestHumanStatus
@@ -586,10 +596,18 @@ async function triggerDeepAnalysis(sourceEl, hintPred, isManualForce = false) {
         return item;
       });
 
+      // Put matched VIP first if present in multi-object scene!
+      items.sort((a, b) => (b.entity_type === 'vip_human' ? 1 : 0) - (a.entity_type === 'vip_human' ? 1 : 0));
+
       primaryReport = items[0] || SceneAnalyzer.buildUnknownItem();
       primaryReport.scene_items = items;
       primaryReport.scene_summary_ar = bundle.scene_summary_ar || '';
-      primaryReport.scene_voice_eg = items.length > 1 ? (bundle.scene_voice_eg || primaryReport.voice_summary_eg) : primaryReport.voice_summary_eg;
+      primaryReport.scene_voice_eg =
+        primaryReport.entity_type === 'vip_human'
+          ? primaryReport.voice_summary_eg
+          : items.length > 1
+          ? (bundle.scene_voice_eg || primaryReport.voice_summary_eg)
+          : primaryReport.voice_summary_eg;
     } catch (err) {
       console.error('Scene Analysis Error:', err);
       showToast('تعذر الاتصال بـ Gemini — تم التحويل للقاعدة المحلية');
@@ -618,24 +636,16 @@ async function triggerDeepAnalysis(sourceEl, hintPred, isManualForce = false) {
 
 function buildOfflineReport(hintPred, snapshotUrl, isManualForce) {
   if (!hintPred && isManualForce) {
-    const u = SceneAnalyzer.buildUnknownItem();
-    u.snapshot = snapshotUrl;
-    u.scene_items = [u];
-    return u;
+    const u = SceneAnalyzer.buildUnknownItem(); u.snapshot = snapshotUrl; u.scene_items = [u]; return u;
   }
   if (hintPred && hintPred.class === 'person') {
-    const h = HumanSafety.buildHumanDossier(state.latestHumanStatus, snapshotUrl);
-    h.scene_items = [h];
-    return h;
+    const h = HumanSafety.buildHumanDossier(state.latestHumanStatus, snapshotUrl); h.scene_items = [h]; return h;
   }
-  const local = getLocalFallbackReport(hintPred?.class || 'unknown');
-  local.snapshot = snapshotUrl;
-  local.scene_items = [local];
-  return local;
+  const local = getLocalFallbackReport(hintPred?.class || 'unknown'); local.snapshot = snapshotUrl; local.scene_items = [local]; return local;
 }
 
 // ================================================================
-// 5. Render Multi-Object / Unknown / Human / Product Dossier
+// 5. Render Royal VIP / Multi-Object / Unknown / Product Dossier
 // ================================================================
 window.selectSceneItem = function (idx) {
   if (!state.currentReport?.scene_items?.[idx]) return;
@@ -649,11 +659,15 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
   setMode('REPORT');
   const items = bundleReport.scene_items?.length ? bundleReport.scene_items : [bundleReport];
   const r = items[itemIdx] || items[0];
-  const isHuman = r.entity_type === 'human';
+  const isVip = r.entity_type === 'vip_human';
+  const isHuman = r.entity_type === 'human' || isVip;
   const isUnknown = r.entity_type === 'unknown';
 
-  els.dossierBadge.className = `dossier-pill ${isHuman ? 'human' : ''}`;
-  els.dossierBadge.textContent = isUnknown
+  els.dossierCardRoot?.classList.toggle('vip-royal', isVip);
+  els.dossierBadge.className = `dossier-pill ${isVip ? 'vip-gold-pill' : isHuman ? 'human' : ''}`;
+  els.dossierBadge.textContent = isVip
+    ? '★ VIP RECOGNIZED • ROYAL WELCOME ★'
+    : isUnknown
     ? 'HONEST UNKNOWN GATE • ZERO GUESSING'
     : isHuman
     ? 'HUMAN SAFETY PROTOCOL'
@@ -667,23 +681,16 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
 
   els.dossierModelTitle.textContent = r.brand_and_model;
 
-  // Multi-object selector bar when 2+ items exist in the same photo!
   const multiBarHtml =
     items.length > 1
       ? `<div class="scene-multi-bar">
            <div class="scene-multi-head ar-text">
-             <span>تم رصد ${items.length} عناصر في نفس الصورة — اضغط على أي عنصر لعرض تفاصيله وسماع التعليق:</span>
+             <span>تم رصد ${items.length} عناصر في نفس الصورة — اضغط على أي عنصر لعرض تفاصيله:</span>
              <span class="mono">${items.length} OBJECTS</span>
            </div>
            <div class="scene-tabs-wrap">
              ${items
-               .map(
-                 (it, i) => `
-               <button class="scene-item-tab ${i === itemIdx ? 'active' : ''}" onclick="selectSceneItem(${i})">
-                 <span class="idx">${i + 1}</span>
-                 <span>${it.ar_name || it.brand_and_model}</span>
-               </button>`
-               )
+               .map((it, i) => `<button class="scene-item-tab ${i === itemIdx ? 'active' : ''}" onclick="selectSceneItem(${i})"><span class="idx">${i + 1}</span><span>${it.ar_name || it.brand_and_model}</span></button>`)
                .join('')}
            </div>
          </div>`
@@ -693,17 +700,12 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
     els.dossierBody.innerHTML = `
       ${multiBarHtml}
       <div class="dossier-top-grid">
-        <div class="dossier-photo-box">
-          <img src="${bundleReport.snapshot}" alt="Unknown" />
-          <span class="photo-tag" style="color:var(--amber);border-color:var(--amber);">UNIDENTIFIED</span>
-        </div>
+        <div class="dossier-photo-box"><img src="${bundleReport.snapshot}" alt="Unknown" /><span class="photo-tag" style="color:var(--amber);border-color:var(--amber);">UNIDENTIFIED</span></div>
         <div class="unknown-card ar-text">
           <svg class="unknown-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <h3>${r.ar_name}</h3>
           <p>${r.description_ar}</p>
-          <div class="voice-quote-box" style="width:100%;text-align:right;">
-            <p class="ar-text">${r.voice_summary_eg}</p>
-          </div>
+          <div class="voice-quote-box" style="width:100%;text-align:right;"><p class="ar-text">${r.voice_summary_eg}</p></div>
           <div class="tip-banner ar-text" style="width:100%;">${r.buying_tip_eg}</div>
         </div>
       </div>`;
@@ -712,9 +714,17 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
     return;
   }
 
-  const specsHtml = Object.entries(r.specs || {})
-    .map(([k, v]) => `<div class="spec-box"><div class="k ar-text">${k}</div><div class="v ar-text">${v}</div></div>`)
-    .join('');
+  const vipBannerHtml = isVip
+    ? `<div class="vip-welcome-banner ar-text">
+         ${r.vip_ref_photo ? `<img src="${r.vip_ref_photo}" alt="${r.ar_name}" />` : ''}
+         <div>
+           <h3>أهلاً وسهلاً بحضرتك — ${r.ar_name}</h3>
+           <p><strong>${r.vip_role || ''}</strong>${r.vip_bio ? ` — ${r.vip_bio}` : ''}</p>
+         </div>
+       </div>`
+    : '';
+
+  const specsHtml = Object.entries(r.specs || {}).map(([k, v]) => `<div class="spec-box"><div class="k ar-text">${k}</div><div class="v ar-text">${v}</div></div>`).join('');
   const variantsHtml = (r.variants_and_types || []).map((v) => `<li class="ar-text">${v}</li>`).join('');
 
   let topMetricsHtml = '', bottomMarketSection = '';
@@ -722,9 +732,9 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
     const sp = r.safety_profile || {};
     topMetricsHtml = `
       <div class="price-cards-row">
-        <div class="price-card ${sp.zone === 'DANGER' ? 'danger-box' : 'highlight'}"><div class="lbl">حالة الأمان</div><div class="val ar-text">${sp.zone_ar || 'SAFE'}</div></div>
+        <div class="price-card ${sp.zone === 'DANGER' ? 'danger-box' : 'highlight'}"><div class="lbl">حالة البروتوكول</div><div class="val ar-text">${sp.zone_ar || 'SAFE'}</div></div>
         <div class="price-card neutral"><div class="lbl">المسافة التقديرية</div><div class="val mono">${sp.distance || '~1.5m'}</div></div>
-        <div class="price-card neutral"><div class="lbl">عدد الأشخاص</div><div class="val mono">${sp.people_count || 1}</div></div>
+        <div class="price-card neutral"><div class="lbl">${isVip ? 'التحقق' : 'عدد الأشخاص'}</div><div class="val mono">${isVip ? 'VIP MATCH ★' : (sp.people_count || 1)}</div></div>
       </div>`;
   } else {
     topMetricsHtml = `
@@ -748,16 +758,17 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
 
   els.dossierBody.innerHTML = `
     ${multiBarHtml}
+    ${vipBannerHtml}
     <div class="dossier-top-grid">
       <div class="dossier-photo-box"><img src="${r.snapshot || bundleReport.snapshot}" alt="${r.brand_and_model}" /><span class="photo-tag">${r.category}</span></div>
       <div class="dossier-overview">
         <div>
-          <span class="spec-badge ${isHuman ? 'human' : ''}">${r.category}</span>
-          <h3 class="ar-text" style="font-size:1.22rem;color:${isHuman ? '#fca5a5' : 'var(--cyan)'};margin-top:2px;">${r.ar_name}</h3>
+          <span class="spec-badge ${isVip ? 'vip' : isHuman ? 'human' : ''}">${r.category}</span>
+          <h3 class="ar-text" style="font-size:1.22rem;color:${isVip ? '#fde68a' : isHuman ? '#fca5a5' : 'var(--cyan)'};margin-top:2px;">${r.ar_name}</h3>
           <p class="ar-text" style="font-size:0.86rem;color:#cbd5e1;margin-top:5px;">${r.description_ar}</p>
         </div>
         <div class="voice-quote-box">
-          <div class="voice-quote-head ar-text"><span>التعليق الصوتي بالمصري</span><span class="mono">${state.personaMode === 'witty' ? 'WITTY AR-EG' : 'ACADEMIC AR-EG'}</span></div>
+          <div class="voice-quote-head ar-text"><span>${isVip ? 'رسالة الترحيب الصوتية بالمصري' : 'التعليق الصوتي بالمصري'}</span><span class="mono">AR-EG VOICE</span></div>
           <p class="ar-text">${r.voice_summary_eg}</p>
         </div>
         ${topMetricsHtml}
@@ -767,28 +778,17 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
     ${window.PrecisionMode ? PrecisionMode.renderExplainableAiSection(r) : ''}
 
     <div class="dossier-sections-grid">
-      <div class="d-section"><h3 class="ar-text"><span>${isHuman ? 'بيانات بروتوكول الأمان' : 'المواصفات والتفاصيل'}</span><span class="mono">SPECS</span></h3><div class="specs-grid">${specsHtml}</div></div>
-      <div class="d-section"><h3 class="ar-text"><span>${isHuman ? 'قواعد الأمان' : 'الأنواع والإصدارات'}</span><span class="mono">VARIANTS</span></h3><ul class="bullet-list">${variantsHtml || '<li class="ar-text">—</li>'}</ul></div>
+      <div class="d-section"><h3 class="ar-text"><span>${isVip ? 'بطاقة تعريف الشخصية' : isHuman ? 'بيانات بروتوكول الأمان' : 'المواصفات والتفاصيل'}</span><span class="mono">SPECS</span></h3><div class="specs-grid">${specsHtml}</div></div>
+      <div class="d-section"><h3 class="ar-text"><span>${isHuman ? 'بروتوكول التفاعل والأمان' : 'الأنواع والإصدارات'}</span><span class="mono">DETAILS</span></h3><ul class="bullet-list">${variantsHtml || '<li class="ar-text">—</li>'}</ul></div>
     </div>
 
     ${!isHuman && (r.pros?.length || r.cons?.length) ? `
     <div class="dossier-sections-grid">
-      <div class="d-section">
-        <h3 class="ar-text"><span>أهم المميزات</span><span class="mono emerald">PROS</span></h3>
-        <ul class="bullet-list pros">${(r.pros || []).map((x) => `<li class="ar-text">${x}</li>`).join('')}</ul>
-      </div>
-      <div class="d-section">
-        <h3 class="ar-text"><span>العيوب والملاحظات</span><span class="mono" style="color:#f87171">CONS</span></h3>
-        <ul class="bullet-list cons">${(r.cons || []).map((x) => `<li class="ar-text">${x}</li>`).join('')}</ul>
-      </div>
+      <div class="d-section"><h3 class="ar-text"><span>أهم المميزات</span><span class="mono emerald">PROS</span></h3><ul class="bullet-list pros">${(r.pros || []).map((x) => `<li class="ar-text">${x}</li>`).join('')}</ul></div>
+      <div class="d-section"><h3 class="ar-text"><span>العيوب والملاحظات</span><span class="mono" style="color:#f87171">CONS</span></h3><ul class="bullet-list cons">${(r.cons || []).map((x) => `<li class="ar-text">${x}</li>`).join('')}</ul></div>
     </div>` : ''}
 
-    ${!isHuman && r.alternatives?.length ? `
-    <div class="d-section">
-      <h3 class="ar-text"><span>بدائل مقترحة في مصر</span><span class="mono">ALTERNATIVES</span></h3>
-      <ul class="bullet-list">${r.alternatives.map((x) => `<li class="ar-text">${x}</li>`).join('')}</ul>
-    </div>` : ''}
-
+    ${!isHuman && r.alternatives?.length ? `<div class="d-section"><h3 class="ar-text"><span>بدائل مقترحة في مصر</span><span class="mono">ALTERNATIVES</span></h3><ul class="bullet-list">${r.alternatives.map((x) => `<li class="ar-text">${x}</li>`).join('')}</ul></div>` : ''}
     ${!isHuman && r.buying_tip_eg ? `<div class="tip-banner ar-text"><strong>نصيحة ذكية:</strong> ${r.buying_tip_eg}</div>` : ''}
     ${bottomMarketSection}`;
 
@@ -801,13 +801,14 @@ function openTargetDossier(bundleReport, itemIdx = 0, isInitialOpen = true) {
 
 function renderSidebarSummary(r) {
   els.openFullReportBtn.classList.remove('hidden');
+  const isVip = r.entity_type === 'vip_human';
   const isHuman = r.entity_type === 'human';
   const countTag = r.scene_items?.length > 1 ? ` (+${r.scene_items.length - 1})` : '';
   els.inspectorBody.innerHTML = `
     <div class="mini-hero">
       <img src="${r.snapshot}" alt="${r.brand_and_model}" />
       <div>
-        <span class="spec-badge ${isHuman ? 'human' : ''}">${r.category}${countTag}</span>
+        <span class="spec-badge ${isVip ? 'vip' : isHuman ? 'human' : ''}">${r.category}${countTag}</span>
         <h3>${r.brand_and_model}</h3>
         <div class="ar-name">${r.ar_name}</div>
       </div>
@@ -820,10 +821,13 @@ function renderArchiveTable() {
     return;
   }
   els.logTableBody.innerHTML = state.reportLog.map((r) => {
+    const isVip = r.entity_type === 'vip_human';
     const isHuman = r.entity_type === 'human';
     const isUnknown = r.entity_type === 'unknown';
-    const extra = r.scene_items?.length > 1 ? ` <span class="spec-badge">+${r.scene_items.length - 1} items</span>` : '';
-    const metric = isUnknown
+    const extra = r.scene_items?.length > 1 ? ` <span class="spec-badge">+${r.scene_items.length - 1}</span>` : '';
+    const metric = isVip
+      ? `<span style="color:#fde68a">★ VIP WELCOMED</span>`
+      : isUnknown
       ? `<span style="color:#fbbf24">تعذر التعرف</span>`
       : isHuman
       ? `<span style="color:#fca5a5">${r.safety_profile?.zone || 'SAFE'} (${r.safety_profile?.distance || '—'})</span>`
@@ -831,8 +835,8 @@ function renderArchiveTable() {
     return `
       <tr>
         <td><img src="${r.snapshot}" class="log-thumb" alt="${r.brand_and_model}" /></td>
-        <td><strong>${r.brand_and_model}</strong>${extra}<br/><span class="ar-inline" style="font-size:0.76rem;color:var(--cyan)">${r.ar_name}</span></td>
-        <td><span class="spec-badge ${isHuman ? 'human' : ''}">${r.category}</span></td>
+        <td><strong>${r.brand_and_model}</strong>${extra}<br/><span class="ar-inline" style="font-size:0.76rem;color:${isVip ? '#fde68a' : 'var(--cyan)'}">${r.ar_name}</span></td>
+        <td><span class="spec-badge ${isVip ? 'vip' : isHuman ? 'human' : ''}">${r.category}</span></td>
         <td class="mono">${metric}</td>
         <td class="mono" style="color:var(--text-muted)">${r.timestamp}</td>
         <td><button class="btn ghost small" onclick="reopenReport('${r.id}')">Open</button></td>
@@ -846,7 +850,7 @@ window.reopenReport = function (id) {
 };
 
 // ================================================================
-// 6. Controls, Guide Modal, Settings & Exports
+// 6. Controls, Settings & Exports
 // ================================================================
 els.openFullReportBtn.addEventListener('click', () => { if (state.currentReport) openTargetDossier(state.currentReport, state.activeSceneItemIndex, false); });
 els.replayVoiceBtn.addEventListener('click', () => {
@@ -868,7 +872,7 @@ els.resumeScanBtn.addEventListener('click', () => {
 els.personaModeSelect?.addEventListener('change', (e) => {
   state.personaMode = e.target.value;
   localStorage.setItem('rover_persona_mode', state.personaMode);
-  showToast(state.personaMode === 'witty' ? 'تم تفعيل وضع الدردشة المصرية المرحة' : 'تم تفعيل الوضع الأكاديمي الرسمي للجنة');
+  showToast(state.personaMode === 'witty' ? 'وضع الدردشة المصرية المرحة' : 'الوضع الأكاديمي الرسمي للجنة');
 });
 
 els.micCommandBtn.addEventListener('click', () => VoiceAssistant.toggleListening());
@@ -896,10 +900,10 @@ els.exportPdfBtn.addEventListener('click', () => {
 });
 els.exportCsvBtn.addEventListener('click', () => {
   if (!state.reportLog.length) return showToast('الأرشيف فارغ');
-  const headers = ['Target', 'Arabic Name', 'Type', 'Category', 'Egypt Price / Safety', 'Time'];
+  const headers = ['Target', 'Arabic Name', 'Type', 'Category', 'Price / VIP Status', 'Time'];
   const lines = state.reportLog.map((r) => [
     r.brand_and_model, r.ar_name, r.entity_type, r.category,
-    r.entity_type === 'human' ? (r.safety_profile?.zone_ar || 'Human') : (r.prices_egp?.new_range || ''), r.timestamp
+    r.entity_type === 'vip_human' ? `VIP (${r.vip_role})` : r.entity_type === 'human' ? (r.safety_profile?.zone_ar || 'Human') : (r.prices_egp?.new_range || ''), r.timestamp
   ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
   const blob = new Blob(['\uFEFF' + [headers.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `rover-mission-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
@@ -910,19 +914,6 @@ els.clearLogBtn.addEventListener('click', () => {
   renderArchiveTable();
   showToast('تم مسح الأرشيف');
 });
-
-const openGuideBtn = document.getElementById('openGuideBtn');
-const hardwareGuideModal = document.getElementById('hardwareGuideModal');
-const hardwareGuideBody = document.getElementById('hardwareGuideBody');
-const closeGuideBtn = document.getElementById('closeGuideBtn');
-if (openGuideBtn && hardwareGuideModal) {
-  openGuideBtn.addEventListener('click', () => {
-    HardwareGuide.renderGuideContent(hardwareGuideBody, showToast);
-    hardwareGuideModal.classList.remove('hidden');
-  });
-  closeGuideBtn?.addEventListener('click', () => hardwareGuideModal.classList.add('hidden'));
-  hardwareGuideModal.addEventListener('click', (e) => { if (e.target === hardwareGuideModal) hardwareGuideModal.classList.add('hidden'); });
-}
 
 function refreshSettingsUi() {
   const key = localStorage.getItem('rover_gemini_key') || '';
@@ -945,7 +936,7 @@ els.testVoiceBtn.addEventListener('click', () => {
   if (k) localStorage.setItem('rover_gemini_key', k);
   localStorage.setItem('rover_ai_voice', els.voiceSelect.value);
   VoiceAssistant.populateVoiceDropdown();
-  VoiceAssistant.speak('أهلاً بيك يا هندسة! أنا جاهز أدردش معاك بالمصري وأتعرف على أي حاجة قدام العربية، هاها!');
+  VoiceAssistant.speak('أهلاً وسهلاً بحضرتك يا هندسة! نظام الرؤية والترحيب بالشخصيات شغال بالصوت المصري الطبيعي وجاهز ليوم المناقشة.');
 });
 
 els.saveSettingsBtn.addEventListener('click', () => {

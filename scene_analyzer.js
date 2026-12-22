@@ -1,9 +1,5 @@
 /**
- * ROVER VISION OS v6.0 — Universal Multi-Object Scene Engine
- * - Detects ALL distinct objects in a single frame (Tablet, Glasses, Keys, Phone, Laptop, Hardware, Humans)
- * - Fixes COCO-SSD bias (never confuses Tablets with Laptops/Phones)
- * - Honest Unknown Gate ("تعذر التعرف على هذا العنصر" instead of hallucinating)
- * - Dual Persona: Witty Egyptian Chat vs Academic Committee Mode
+ * ROVER VISION OS v7.0 — Universal Multi-Object + VIP Face Recognition Engine
  */
 window.SceneAnalyzer = (function () {
   function extractJsonRobust(rawText) {
@@ -16,68 +12,87 @@ window.SceneAnalyzer = (function () {
 
   function buildPersonaInstruction(personaMode) {
     if (personaMode === 'academic') {
-      return `VOICE TONE (Academic Committee Mode): Clear, respectful, professional Egyptian Arabic suitable for presenting to university engineering professors. Concise (2-3 sentences), factual, zero slang.`;
+      return `VOICE TONE (Academic Committee Mode): Clear, respectful, professional Egyptian Arabic suitable for presenting to university engineering professors. Concise (2-3 sentences), factual.`;
     }
-    return `VOICE TONE (Witty Friendly Egyptian Chat Mode): Warm, natural, funny Cairo Egyptian Arabic like a smart Egyptian engineering buddy! Feel free to make a light playful joke or chuckle (e.g. "هاها") about everyday items like keys ("دي مفاتيح شقة تقريباً، خلي بالك عليها لتقف على باب الشقة بالليل!"), glasses ("نضارة شيك أوي يا هندسة!"), or mugs, while STILL giving accurate technical info and Egypt prices.`;
+    return `VOICE TONE (Witty Friendly Egyptian Chat Mode): Warm, natural, friendly Cairo Egyptian Arabic! You may add light playful humor ("هاها") for everyday items like keys, glasses, or mugs — while ALWAYS remaining deeply respectful and dignified when welcoming a VIP Dean or Professor!`;
   }
 
-  async function analyzeScene(dataUrl, { apiKey, proxyUrl, personaMode = 'witty', modelPref = 'gemini-2.5-flash' } = {}) {
+  async function analyzeScene(dataUrl, { apiKey, proxyUrl, personaMode = 'witty', modelPref = 'gemini-2.5-flash', vipList = [] } = {}) {
     const base64Data = dataUrl.split(',')[1];
     const modelsToTry = [...new Set([modelPref, 'gemini-2.5-flash', 'gemini-flash-latest'])];
+    const activeVips = Array.isArray(vipList) ? vipList.slice(0, 10) : [];
+
+    const vipInstructions = activeVips.length
+      ? `
+VIP FACE RECOGNITION PROTOCOL (${activeVips.length} REGISTERED PEOPLE ATTACHED BELOW):
+- Reference photos of registered VIP people (Deans, Professors, Team) are attached AFTER the live camera image.
+- If a human face is clearly visible in the LIVE CAMERA IMAGE, compare their facial structure, eyes, nose, glasses, beard, hairline, and age carefully against the attached VIP reference photos.
+- STRICT ACCURACY RULE: Only set "entity_type": "vip_human" and "matched_vip_id" to their exact ID if you are genuinely confident (>= 75%) it is the SAME person! If it is a different person, NEVER force a match — use "entity_type": "human" and "matched_vip_id": null.
+- When a VIP matches: write a warm, proud, respectful Egyptian Arabic welcome in "voice_summary_eg" addressing them by their exact Name & Role (and honor their custom greeting if provided)!`
+      : '';
 
     const prompt = `You are the Universal Computer Vision Brain of an Egyptian smart autonomous rover.
-Inspect the ENTIRE image carefully and detect EVERY distinct, clearly visible object/item in the scene (up to 6 items, ordered from most prominent/held to secondary).
+Analyze the LIVE CAMERA IMAGE (the FIRST image below) and detect EVERY distinct, clearly visible object or person in it (up to 6 items, ordered from most prominent/held to secondary).
 
-CRITICAL ACCURACY RULES (ZERO HALLUCINATION):
+CRITICAL ACCURACY RULES:
 1. TABLET vs PHONE vs LAPTOP:
-   - A TABLET (iPad, Galaxy Tab, Lenovo Tab, Huawei MatePad) is a flat rectangular screen (~7 to 13 inches) with NO permanently attached hinged keyboard. NEVER classify a tablet as a smartphone or a laptop!
-   - A LAPTOP has a hinged base with an attached physical keyboard/trackpad.
-   - A SMARTPHONE is compact hand-sized (<7 inches).
-2. EVERYDAY ITEMS & ACCESSORIES:
-   - Recognize EVERYTHING accurately: eyeglasses/sunglasses (نضارة طبية / شمس), house/car keys (مفاتيح شقة / عربية), wallets, watches/smartwatches, earbuds, power banks, pens, notebooks, cables, chargers, Arduino/ESP32/Raspberry Pi boards, tools, bottles, mugs, etc.
+   - TABLET (iPad, Galaxy Tab, Lenovo Tab, MatePad) = flat rectangular screen (~7–13") with NO permanently attached hinged keyboard. NEVER classify a tablet as a smartphone or laptop!
+   - LAPTOP = hinged screen + attached physical keyboard base.
+   - SMARTPHONE = compact hand-sized (<7").
+2. EVERYDAY ITEMS & HARDWARE:
+   - Accurately recognize eyeglasses/sunglasses (نضارة طبية/شمس), house/car keys (مفاتيح), watches, earbuds, wallets, cables, Arduino/ESP32/Raspberry Pi boards, tools, mugs, bottles, etc.
 3. HONEST UNKNOWN REJECTION:
-   - If the image is too blurry, pitch dark, blocked, random unidentifiable scrap, or you genuinely cannot tell what the object is with reasonable confidence (<45%): DO NOT GUESS OR INVENT A PRODUCT!
-   - Instead, return a single item with "entity_type": "unknown", "brand_and_model": "Unidentified Object", "ar_name": "تعذر التعرف على هذا العنصر", and politely tell the user in Egyptian Arabic that you couldn't identify it and ask them to move closer or improve lighting.
+   - If the live image is blurry, pitch dark, blocked, or unidentifiable (<45% confidence): DO NOT GUESS! Return entity_type="unknown", ar_name="تعذر التعرف على هذا العنصر".
+${vipInstructions}
 4. ${buildPersonaInstruction(personaMode)}
 
-Return ONLY valid raw JSON matching this exact schema:
+Return ONLY valid raw JSON:
 {
-  "scene_summary_ar": "جملة واحدة تصف عدد وأسماء العناصر المرصودة في الصورة",
-  "scene_voice_eg": "تعليق صوتي شامل بالعامية المصرية (2–3 جمل كحد أقصى) يذكر كل العناصر اللي اتشافت في الصورة بأسلوب ودود وذكي.",
+  "scene_summary_ar": "جملة واحدة تصف العناصر أو الشخصيات المرصودة",
+  "scene_voice_eg": "تعليق صوتي شامل بالعامية المصرية (2-3 جمل كحد أقصى).",
   "items": [
     {
-      "entity_type": "product | hardware_component | everyday_item | human | obstacle | unknown",
-      "brand_and_model": "Exact Brand & Model in English (or clear specific type like 'Prescription Eyeglasses', 'Metal House Keys', 'Samsung Galaxy Tab', or 'Unidentified Object')",
-      "ar_name": "الاسم الواضح والدقيق بالعربية (مثلاً: تابلت، نضارة طبية، مفاتيح شقة، تعذر التعرف على هذا العنصر)",
-      "category": "Short English category (e.g. Tablet Computer, Eyewear, Personal Keys, Unknown)",
+      "entity_type": "vip_human | product | hardware_component | everyday_item | human | obstacle | unknown",
+      "matched_vip_id": "exact VIP id string ONLY if matched with >=75% confidence, else null",
+      "brand_and_model": "Exact Brand & Model in English (or VIP Name if vip_human)",
+      "ar_name": "الاسم الواضح بالعربية",
+      "category": "Short English category",
       "confidence": 90,
-      "description_ar": "وصف واضح في جملتين بالعربية يذكر اللون والشكل والتفاصيل المرئية.",
-      "voice_summary_eg": "تعليق مصري مستقل (2–3 جمل) عن هذا العنصر تحديداً، فيه دردشة لطيفة لو الوضع مرح + معلومة مفيدة أو سعره في مصر.",
-      "prices_egp": {
-        "new_range": "Realistic Egypt price in EGP (or 'غير مطبق' for human/unknown)",
-        "used_range": "Used Egypt price in EGP (or '—')",
-        "price_tier": "الفئة السعرية"
-      },
-      "variants_and_types": ["نوع أو إصدار 1", "نوع 2", "نوع 3"],
-      "specs": {
-        "التفصيلة 1": "القيمة",
-        "التفصيلة 2": "القيمة",
-        "التفصيلة 3": "القيمة",
-        "التفصيلة 4": "القيمة"
-      },
-      "pros": ["ميزة أو فائدة 1", "ميزة 2"],
-      "cons": ["ملاحظة أو عيب 1"],
-      "alternatives": ["بديل مقترح في مصر 1", "بديل 2"],
-      "buying_tip_eg": "نصيحة عملية قصيرة في مصر (أو نصيحة استخدام/أمان للعناصر اليومية مثل المفاتيح).",
-      "physical_places_egypt": ["أشهر مكان بيع أو خدمة في مصر 1", "مكان 2"],
-      "search_query": "Short clean English search query (or empty string for human/unknown)"
+      "description_ar": "وصف دقيق في جملتين بالعربية.",
+      "voice_summary_eg": "تعليق أو ترحيب مصري مستقل (2-3 جمل) لهذا العنصر أو الشخصية.",
+      "prices_egp": { "new_range": "Egypt EGP price (or 'غير مطبق' for human/vip/unknown)", "used_range": "Used EGP or '—'", "price_tier": "الفئة" },
+      "variants_and_types": ["نوع أو إصدار 1", "نوع 2"],
+      "specs": { "التفصيلة 1": "القيمة", "التفصيلة 2": "القيمة", "التفصيلة 3": "القيمة", "التفصيلة 4": "القيمة" },
+      "pros": ["ميزة 1", "ميزة 2"],
+      "cons": ["ملاحظة 1"],
+      "alternatives": ["بديل في مصر 1"],
+      "buying_tip_eg": "نصيحة عملية قصيرة في مصر (فارغة للـ VIP أو البشر).",
+      "physical_places_egypt": ["مكان بيع في مصر 1", "مكان 2"],
+      "search_query": "Short English search query (empty for human/vip/unknown)"
     }
   ]
 }`;
 
+    const parts = [
+      { text: prompt },
+      { text: '=== LIVE CAMERA IMAGE TO ANALYZE ===' },
+      { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+    ];
+
+    if (activeVips.length > 0) {
+      parts.push({ text: '=== REGISTERED VIP REFERENCE PHOTOS (FOR FACE MATCHING ONLY — DO NOT LIST UNLESS PRESENT IN LIVE IMAGE) ===' });
+      activeVips.forEach((v) => {
+        if (!v.photo || !v.photo.includes(',')) return;
+        parts.push({
+          text: `VIP_ID: "${v.id}" | Name: "${v.name}" | Role: "${v.role}" | Bio: "${v.bio || ''}" | CustomGreeting: "${v.greeting || ''}"`
+        });
+        parts.push({ inline_data: { mime_type: 'image/jpeg', data: v.photo.split(',')[1] } });
+      });
+    }
+
     const payload = {
-      contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64Data } }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: personaMode === 'witty' ? 0.35 : 0.15 }
+      contents: [{ parts }],
+      generationConfig: { responseMimeType: 'application/json', temperature: personaMode === 'witty' ? 0.3 : 0.12 }
     };
 
     let lastErr = null;
@@ -96,10 +111,9 @@ Return ONLY valid raw JSON matching this exact schema:
         const parsed = extractJsonRobust(rawText);
 
         if (!parsed.items || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-          return buildUnknownBundle(dataUrl);
+          return buildUnknownBundle();
         }
 
-        // Enforce Honest Unknown Gate if confidence is very low
         parsed.items = parsed.items.map((item) => {
           if (item.entity_type === 'unknown' || (typeof item.confidence === 'number' && item.confidence < 40)) {
             return buildUnknownItem();
@@ -122,32 +136,20 @@ Return ONLY valid raw JSON matching this exact schema:
       ar_name: 'تعذر التعرف على هذا العنصر',
       category: 'Unknown / Low Clarity',
       confidence: 0,
-      description_ar: 'لم يتمكن النظام من تحديد هذا العنصر بثقة كافية. قد تكون الإضاءة ضعيفة، الصورة مهزوزة، أو العنصر غير واضح بالكامل في الكادر.',
-      voice_summary_eg: 'بصراحة يا هندسة مش قادر أحدد الحاجة دي بالظبط ومش عايز أفتي عليك! قرّبها شوية من الكاميرا أو حسّن الإضاءة ونجرب تاني.',
+      description_ar: 'لم يتمكن النظام من تحديد هذا العنصر بثقة كافية. قد تكون الإضاءة ضعيفة أو الصورة مهزوزة.',
+      voice_summary_eg: 'بصراحة يا هندسة مش قادر أحدد الحاجة دي بالظبط ومش عايز أفتي عليك! قرّبها شوية أو حسّن الإضاءة ونجرب تاني.',
       prices_egp: { new_range: 'غير متاح', used_range: '—', price_tier: 'غير محدد' },
       variants_and_types: [],
-      specs: {
-        'الحالة': 'تعذر التطابق البصري',
-        'السبب المحتمل': 'إضاءة منخفضة / اهتزاز / عنصر غير مألوف',
-        'الإجراء المقترح': 'أعد التصوير من زاوية أوضح',
-        'سياسة الدقة': 'منع التخمين العشوائي (Zero Hallucination)'
-      },
-      pros: [],
-      cons: [],
-      alternatives: [],
-      buying_tip_eg: 'جرّب تشغيل وضع الدقة الفائقة (زاويتين) أو توجيه إضاءة أفضل نحو العنصر.',
-      physical_places_egypt: [],
-      search_query: ''
+      specs: { 'الحالة': 'تعذر التطابق البصري', 'سياسة الدقة': 'منع التخمين العشوائي' },
+      pros: [], cons: [], alternatives: [],
+      buying_tip_eg: 'جرّب تشغيل وضع الدقة الفائقة أو تحسين الإضاءة.',
+      physical_places_egypt: [], search_query: ''
     };
   }
 
   function buildUnknownBundle() {
     const u = buildUnknownItem();
-    return {
-      scene_summary_ar: 'تعذر التعرف على العنصر الظاهر في الصورة.',
-      scene_voice_eg: u.voice_summary_eg,
-      items: [u]
-    };
+    return { scene_summary_ar: 'تعذر التعرف على العنصر.', scene_voice_eg: u.voice_summary_eg, items: [u] };
   }
 
   return { analyzeScene, buildUnknownItem, buildUnknownBundle };

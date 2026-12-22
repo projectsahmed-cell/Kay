@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#04070f" />
-  <title>ROVER VISION OS v6.0 — Autonomous AI Vision & Rover Control</title>
+  <title>ROVER VISION OS v7.0 — VIP Face Welcome & Autonomous AI</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,8 +30,8 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v6.0</small></h1>
-        <p class="brand-sub">High-Precision AI Vision • ESP32-S3 Drive • Egyptian Voice</p>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v7.0</small></h1>
+        <p class="brand-sub">VIP Face Welcome • Multi-Object AI • ESP32-S3 Drive</p>
       </div>
     </div>
 
@@ -51,6 +51,14 @@
     </div>
 
     <div class="header-actions">
+      <button class="icon-btn vip-header-btn" id="vipRegistryBtn" title="تعريف الشخصيات المهمة (العميد / الدكاترة / الفريق)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M19 8l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>
+        </svg>
+        <span class="vip-count-badge hidden mono" id="vipCountBadge">0</span>
+      </button>
       <button class="icon-btn" id="micCommandBtn" title="Hands-Free Egyptian Voice Commands">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
@@ -156,8 +164,8 @@
         <div class="analyzing-overlay hidden" id="analyzingOverlay">
           <div class="analyzing-card">
             <div class="scan-ring"></div>
-            <h3 class="ar-text">تم تثبيت الهدف — جاري الفحص عالي الدقة...</h3>
-            <p class="ar-text">جاري استخراج الموديل الدقيق، المواصفات، المميزات والعيوب، البدائل، والأسعار في مصر.</p>
+            <h3 class="ar-text">تم تثبيت الهدف — جاري الفحص الذكي...</h3>
+            <p class="ar-text">جاري فحص كل العناصر في الصورة ومطابقة الوجوه المسجلة (VIP) وتجهيز الرد بالمصري.</p>
           </div>
         </div>
 
@@ -177,8 +185,8 @@
               </defs>
             </svg>
           </div>
-          <h2>Rover Command & Vision Ready</h2>
-          <p class="ar-text">اضغط <strong>Start Camera</strong> ووجّهها لأي جهاز أو منتج أو قطعة إلكترونية أو شخص لعرض تقرير شامل ومفصل بالصوت المصري.</p>
+          <h2>Rover Command & VIP Vision Ready</h2>
+          <p class="ar-text">سجّل <strong>العميد والدكاترة</strong> من أيقونة الـ VIP الذهبية بالأعلى، وشغّل الكاميرا ليتعرف عليهم ويرحّب بهم بالصوت المصري، أو افحص أي جهاز ومنتج في العالم!</p>
         </div>
 
         <div class="stage-alert hidden" id="stageAlert"></div>
@@ -199,7 +207,7 @@
             <option value="academic">عرض أكاديمي للجنة</option>
           </select>
           <select id="scanModeSelect" class="mode-select">
-            <option value="universal">Universal (All + Humans)</option>
+            <option value="universal">Universal (All + VIP/Humans)</option>
             <option value="products_only">Products & HW Only</option>
           </select>
           <label class="toggle-chip">
@@ -213,8 +221,8 @@
         </div>
 
         <div class="footer-btns">
-          <button class="btn ultra-btn" id="ultraPrecisionBtn" title="وضع الدقة الفائقة للتعرف على الموديل بالضبط (زاويتين + تكبير + بحث جوجل)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+          <button class="btn ultra-btn" id="ultraPrecisionBtn" title="وضع الدقة الفائقة للتعرف على الموديل بالضبط">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
             <span class="ar-inline">وضع الدقة الفائقة</span>
           </button>
           <button class="btn ai-scan-now" id="forceScanBtn" disabled>
@@ -227,7 +235,6 @@
 
     <!-- Right Column: Rover Drive Control + Radar + Analytics -->
     <aside class="right-stack">
-      <!-- ESP32-S3 Rover Drive Control -->
       <div class="panel drive-panel">
         <div class="panel-header compact">
           <div>
@@ -235,7 +242,7 @@
             <span class="sub-label">Wi-Fi Control • WASD / Touch</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button class="btn ghost small guide-trigger-btn" id="openGuideBtn" title="شرح توصيل العربية وحرق كود الـ C++">
+            <button class="btn ghost small guide-trigger-btn" id="openGuideBtn" type="button">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               <span class="ar-inline">دليل التوصيل والكود</span>
             </button>
@@ -252,25 +259,13 @@
           <div class="drive-stage">
             <div class="dpad-grid">
               <div></div>
-              <button class="dpad-btn" data-dir="F" title="Forward (W / ↑)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
-              </button>
+              <button class="dpad-btn" data-dir="F" title="Forward (W / ↑)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg></button>
               <div></div>
-
-              <button class="dpad-btn" data-dir="L" title="Left (A / ←)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-              </button>
-              <button class="dpad-btn stop-btn" data-dir="S" title="Emergency Stop (Space)">
-                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-              </button>
-              <button class="dpad-btn" data-dir="R" title="Right (D / →)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-              </button>
-
+              <button class="dpad-btn" data-dir="L" title="Left (A / ←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+              <button class="dpad-btn stop-btn" data-dir="S" title="Stop (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+              <button class="dpad-btn" data-dir="R" title="Right (D / →)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
               <div></div>
-              <button class="dpad-btn" data-dir="B" title="Backward (S / ↓)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-              </button>
+              <button class="dpad-btn" data-dir="B" title="Backward (S / ↓)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
               <div></div>
             </div>
 
@@ -282,15 +277,12 @@
                   <span class="ar-inline">إيقاف فوري للعربية عند اقتراب إنسان (DANGER)</span>
                 </div>
               </label>
-              <div class="kbd-hints mono">
-                <span>W A S D</span> Drive &nbsp;•&nbsp; <span>SPACE</span> Stop
-              </div>
+              <div class="kbd-hints mono"><span>W A S D</span> Drive &nbsp;•&nbsp; <span>SPACE</span> Stop</div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Live 2D Tactical Radar Panel -->
       <div class="panel radar-panel">
         <div class="panel-header compact">
           <div>
@@ -308,7 +300,6 @@
         </div>
       </div>
 
-      <!-- Mission Analytics + Last Scanned -->
       <div class="panel analytics-panel">
         <div class="panel-header compact">
           <div>
@@ -323,19 +314,19 @@
         <div id="analyticsContainer" class="analytics-wrap"></div>
         <div class="inspector-body compact-preview" id="inspectorBody">
           <div class="inspector-empty">
-            <p class="ar-text">ثبّت الكاميرا على أي منتج أو شخص لمدة ثانيتين لعرض التقرير الشامل.</p>
+            <p class="ar-text">ثبّت الكاميرا على أي منتج أو شخصية مسجلة لعرض التقرير الشامل.</p>
           </div>
         </div>
       </div>
     </aside>
   </main>
 
-  <!-- Bottom Section: Detection Mission Archive -->
+  <!-- Bottom Archive -->
   <section class="panel log-panel">
     <div class="panel-header log-header">
       <div>
         <h2>Mission Targets Archive</h2>
-        <span class="sub-label ar-inline">أرشيف الأهداف المرصودة — جاهز للتصدير كتقرير PDF رسمي</span>
+        <span class="sub-label ar-inline">أرشيف الأهداف والشخصيات — جاهز للتصدير كتقرير PDF رسمي</span>
       </div>
       <div class="log-actions">
         <button class="btn primary small" id="exportPdfBtn">
@@ -346,15 +337,14 @@
         <button class="btn danger small" id="clearLogBtn">Clear</button>
       </div>
     </div>
-
     <div class="table-wrap">
       <table class="log-table">
         <thead>
           <tr>
             <th>Snapshot</th>
-            <th>Target / Model</th>
+            <th>Target / VIP</th>
             <th>Type</th>
-            <th>Egypt Price / Safety</th>
+            <th>Egypt Price / VIP Status</th>
             <th>Time</th>
             <th>Action</th>
           </tr>
@@ -368,7 +358,7 @@
 
   <!-- FULL INTELLIGENCE DOSSIER MODAL -->
   <div class="modal-backdrop hidden" id="productReportModal">
-    <div class="dossier-card">
+    <div class="dossier-card" id="dossierCardRoot">
       <div class="dossier-head">
         <div class="dossier-title-group">
           <span class="dossier-pill" id="dossierBadge">AI VERIFIED DOSSIER</span>
@@ -379,12 +369,24 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
             <span class="ar-inline" id="voiceBtnText">استماع بالمصري</span>
           </button>
-          <button class="btn primary" id="resumeScanBtn">
-            <span class="ar-inline">فحص هدف آخر</span>
-          </button>
+          <button class="btn primary" id="resumeScanBtn"><span class="ar-inline">فحص هدف آخر</span></button>
         </div>
       </div>
       <div class="dossier-body" id="dossierBody"></div>
+    </div>
+  </div>
+
+  <!-- VIP KNOWN PERSONS REGISTRY MODAL -->
+  <div class="modal-backdrop hidden" id="vipModal">
+    <div class="dossier-card vip-modal-card">
+      <div class="dossier-head">
+        <div class="dossier-title-group">
+          <span class="dossier-pill vip-gold-pill">VIP FACE RECOGNITION MEMORY</span>
+          <h2 class="ar-text">تعريف الشخصيات المهمة (العميد / الدكاترة / الفريق)</h2>
+        </div>
+        <button class="btn danger small" id="closeVipBtn">Close ✕</button>
+      </div>
+      <div class="dossier-body" id="vipModalBody"></div>
     </div>
   </div>
 
@@ -399,6 +401,20 @@
         <button class="btn danger small" id="closeGuideBtn">Close ✕</button>
       </div>
       <div class="dossier-body" id="hardwareGuideBody"></div>
+    </div>
+  </div>
+
+  <!-- ULTRA PRECISION MODAL -->
+  <div class="modal-backdrop hidden" id="precisionModal">
+    <div class="dossier-card prec-modal-card">
+      <div class="dossier-head">
+        <div class="dossier-title-group">
+          <span class="dossier-pill">ULTRA PRECISION • XAI PIPELINE</span>
+          <h2 class="ar-text">وضع الدقة الفائقة (التعرف الجنائي على الموديل)</h2>
+        </div>
+        <button class="btn danger small" id="closePrecisionBtn">Close ✕</button>
+      </div>
+      <div class="dossier-body" id="precisionModalBody"></div>
     </div>
   </div>
 
@@ -423,14 +439,11 @@
           </div>
           <p id="voiceQualityHint" class="ar-text voice-hint"></p>
         </div>
-
         <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
-
         <div class="form-group">
           <label for="apiKeyInput">Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get Free Key</a>)</label>
           <input type="password" id="apiKeyInput" class="input-field full mono" placeholder="AIzaSy..." />
         </div>
-
         <div class="form-group">
           <label for="aiModelSelect">Vision Model</label>
           <select id="aiModelSelect" class="input-field full mono">
@@ -439,32 +452,16 @@
             <option value="gemini-flash-latest">gemini-flash-latest</option>
           </select>
         </div>
-
         <div class="form-group">
           <label for="proxyUrlInput">Optional: Cloudflare Worker Proxy URL</label>
           <input type="text" id="proxyUrlInput" class="input-field full mono" placeholder="https://rover-ai.yourname.workers.dev" />
         </div>
-
         <div class="modal-actions">
           <button class="btn primary" id="saveSettingsBtn">Save Settings</button>
           <button class="btn ghost" id="copyMagicLinkBtn"><span class="ar-inline">نسخ رابط التشغيل للأجهزة التانية</span></button>
           <button class="btn danger" id="clearKeyBtn">Clear</button>
         </div>
       </div>
-    </div>
-  </div>
-
-  <!-- ULTRA PRECISION 2-ANGLE FORENSIC MODAL -->
-  <div class="modal-backdrop hidden" id="precisionModal">
-    <div class="dossier-card prec-modal-card">
-      <div class="dossier-head">
-        <div class="dossier-title-group">
-          <span class="dossier-pill">ULTRA PRECISION • XAI PIPELINE</span>
-          <h2 class="ar-text">وضع الدقة الفائقة (التعرف الجنائي على الموديل)</h2>
-        </div>
-        <button class="btn danger small" id="closePrecisionBtn">Close ✕</button>
-      </div>
-      <div class="dossier-body" id="precisionModalBody"></div>
     </div>
   </div>
 
@@ -477,6 +474,7 @@
   <script src="voice_assistant.js"></script>
   <script src="mission_report.js"></script>
   <script src="hardware_guide.js"></script>
+  <script src="vip_people.js"></script>
   <script src="scene_analyzer.js"></script>
   <script src="precision_mode.js"></script>
   <script src="app.js"></script>
