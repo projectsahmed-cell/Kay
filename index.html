@@ -3,45 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ROVER VISION OS — Smart Object Recognition Dashboard</title>
+  <title>ROVER VISION OS v2.0 — Smart Object Intelligence</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <!-- TensorFlow.js & COCO-SSD Model -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 </head>
 <body>
   <div class="bg-grid"></div>
+  <div class="bg-glow"></div>
 
-  <!-- Top Navigation / Telemetry Header -->
+  <!-- Top Telemetry Header -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-icon">
         <span class="pulse-ring"></span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
           <circle cx="12" cy="12" r="3"/>
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2" opacity="0.5"/>
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> OS</h1>
-        <p class="brand-sub">Autonomous Object Detection & Specs Telemetry</p>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v2.0</small></h1>
+        <p class="brand-sub">Autonomous Object Detection & Market Telemetry</p>
       </div>
     </div>
 
     <div class="telemetry-strip">
       <div class="stat-pill" id="modelStatusPill">
         <span class="status-dot loading" id="modelDot"></span>
-        <span id="modelStatusText">Loading AI Model...</span>
+        <span id="modelStatusText">Initializing Neural Net...</span>
       </div>
       <div class="stat-pill mono">
         <span class="label">FPS</span>
         <span class="val" id="fpsValue">0</span>
       </div>
       <div class="stat-pill mono">
-        <span class="label">IN FRAME</span>
+        <span class="label">TARGETS</span>
         <span class="val accent" id="inFrameCount">0</span>
       </div>
       <div class="stat-pill mono">
@@ -51,14 +52,37 @@
     </div>
 
     <div class="header-actions">
-      <button class="icon-btn" id="soundToggleBtn" title="Toggle Detection Sound">
-        <span id="soundIcon">🔊</span>
+      <button class="icon-btn" id="settingsBtn" title="AI Vision API Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/>
+        </svg>
+        <span class="key-dot" id="aiKeyDot"></span>
       </button>
-      <button class="icon-btn" id="scanlineToggleBtn" title="Toggle HUD Scanner">
-        <span>📡</span>
+      <button class="icon-btn active" id="soundToggleBtn" title="Toggle Audio Ping">
+        <span id="soundIconWrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+        </span>
+      </button>
+      <button class="icon-btn active" id="scanlineToggleBtn" title="Toggle HUD Scanner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+        </svg>
       </button>
       <button class="icon-btn" id="fullscreenBtn" title="Fullscreen Mode">
-        <span>⛶</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"/>
+          <polyline points="9 21 3 21 3 15"/>
+          <line x1="21" y1="3" x2="14" y2="10"/>
+          <line x1="3" y1="21" x2="10" y2="14"/>
+        </svg>
       </button>
     </div>
   </header>
@@ -67,32 +91,47 @@
   <main class="workspace">
     <!-- Left Column: Live Vision Stage -->
     <section class="panel vision-panel">
-      <!-- Source Switcher Bar -->
       <div class="source-bar">
         <div class="source-tabs">
-          <button class="tab-btn active" data-source="webcam">📷 Webcam (Test)</button>
-          <button class="tab-btn" data-source="rpi">🤖 Raspberry Pi Stream</button>
-          <button class="tab-btn" data-source="image">🖼️ Test Image</button>
+          <button class="tab-btn active" data-source="webcam">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            <span>Webcam</span>
+          </button>
+          <button class="tab-btn" data-source="rpi">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg>
+            <span>Raspberry Pi</span>
+          </button>
+          <button class="tab-btn" data-source="image">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>Test Image</span>
+          </button>
         </div>
 
         <div class="source-controls">
-          <!-- Webcam Controls -->
           <div class="ctrl-group" id="webcamControls">
-            <button class="btn primary" id="startWebcamBtn">Start Camera</button>
-            <button class="btn danger hidden" id="stopWebcamBtn">Stop</button>
+            <button class="btn primary" id="startWebcamBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span>Start Camera</span>
+            </button>
+            <button class="btn danger hidden" id="stopWebcamBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"/></svg>
+              <span>Stop</span>
+            </button>
           </div>
 
-          <!-- Raspberry Pi Controls -->
           <div class="ctrl-group hidden" id="rpiControls">
             <input type="text" id="rpiUrlInput" class="input-field mono" placeholder="http://192.168.1.50:5000/video_feed" value="http://192.168.1.50:5000/video_feed" />
-            <button class="btn primary" id="connectRpiBtn">Connect Stream</button>
+            <button class="btn primary" id="connectRpiBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+              <span>Connect</span>
+            </button>
             <button class="btn danger hidden" id="disconnectRpiBtn">Disconnect</button>
           </div>
 
-          <!-- Image Test Controls -->
           <div class="ctrl-group hidden" id="imageControls">
-            <label class="btn primary file-label">
-              Upload Photo
+            <label class="btn primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Upload Photo</span>
               <input type="file" id="imageUploadInput" accept="image/*" hidden />
             </label>
           </div>
@@ -101,34 +140,45 @@
 
       <!-- Camera Viewport -->
       <div class="viewport-stage" id="viewportStage">
-        <!-- HUD Corner Brackets -->
         <div class="hud-corner tl"></div>
         <div class="hud-corner tr"></div>
         <div class="hud-corner bl"></div>
         <div class="hud-corner br"></div>
         <div class="scanner-line" id="scannerLine"></div>
 
-        <!-- Live Badge -->
         <div class="live-indicator hidden" id="liveBadge">
           <span class="rec-dot"></span>
           <span id="liveBadgeText">LIVE FEED</span>
         </div>
 
-        <!-- Placeholder State -->
         <div class="empty-stage" id="emptyStage">
-          <div class="radar-circle"></div>
+          <div class="radar-svg-wrap">
+            <svg viewBox="0 0 120 120" fill="none">
+              <circle cx="60" cy="60" r="52" stroke="rgba(0,240,255,0.18)" stroke-width="1.5" stroke-dasharray="4 6"/>
+              <circle cx="60" cy="60" r="36" stroke="rgba(0,240,255,0.28)" stroke-width="1.5"/>
+              <circle cx="60" cy="60" r="18" stroke="rgba(0,240,255,0.45)" stroke-width="1.5"/>
+              <line x1="60" y1="4" x2="60" y2="116" stroke="rgba(0,240,255,0.12)" stroke-width="1"/>
+              <line x1="4" y1="60" x2="116" y2="60" stroke="rgba(0,240,255,0.12)" stroke-width="1"/>
+              <path class="radar-sweep" d="M60 60 L60 8 A52 52 0 0 1 105 34 Z" fill="url(#sweepGrad)"/>
+              <circle cx="60" cy="60" r="4" fill="#00f0ff"/>
+              <defs>
+                <linearGradient id="sweepGrad" x1="60" y1="8" x2="105" y2="60" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#00f0ff" stop-opacity="0.45"/>
+                  <stop offset="1" stop-color="#00f0ff" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
           <h2>Vision Feed Standby</h2>
-          <p>اختر <strong>Webcam</strong> للتجربة الفورية، أو <strong>Raspberry Pi Stream</strong> لربط كاميرا العربية.</p>
+          <p class="ar-text">اضغط <strong>Start Camera</strong> للتجربة الفورية بكاميرا اللاب، أو اختر <strong>Raspberry Pi</strong> لربط بث العربية، أو جرب برفع صورة من <strong>Test Image</strong>.</p>
         </div>
 
-        <!-- Error Banner -->
         <div class="stage-alert hidden" id="stageAlert"></div>
 
-        <!-- Media + Canvas Tight Wrapper (guarantees pixel-perfect bounding boxes) -->
         <div class="media-wrapper hidden" id="mediaWrapper">
           <video id="webcamVideo" autoplay muted playsinline class="hidden"></video>
-          <img id="rpiStreamImg" crossorigin="anonymous" alt="Raspberry Pi Live Feed" class="hidden" />
-          <img id="testImageEl" alt="Test Image" class="hidden" />
+          <img id="rpiStreamImg" crossorigin="anonymous" alt="Raspberry Pi Feed" class="hidden" />
+          <img id="testImageEl" alt="Uploaded Test Target" class="hidden" />
           <canvas id="overlayCanvas"></canvas>
         </div>
       </div>
@@ -141,57 +191,82 @@
         </div>
 
         <div class="footer-btns">
-          <button class="btn ghost" id="freezeBtn" disabled>⏸ Freeze Frame</button>
-          <button class="btn ghost" id="manualSnapBtn" disabled>📸 Save Snapshot</button>
+          <button class="btn ghost" id="freezeBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            <span>Freeze Frame</span>
+          </button>
+          <button class="btn ghost" id="manualSnapBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>Snapshot</span>
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- Right Column: Active Object Specs Inspector -->
+    <!-- Right Column: Object Intelligence Inspector -->
     <aside class="panel inspector-panel">
       <div class="panel-header">
         <div>
           <h2>Object Intelligence</h2>
-          <span class="sub-label">Live Technical Specifications</span>
+          <span class="sub-label">Specs, EGP Pricing & Egyptian Stores</span>
         </div>
-        <button class="pin-btn hidden" id="unpinBtn" title="Resume Auto-Tracking">📌 Pinned (Click to Unlock)</button>
+        <button class="pin-btn hidden" id="unpinBtn" title="Resume Auto-Tracking">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+          <span>Pinned</span>
+        </button>
       </div>
 
-      <!-- Active Objects in Frame (Clickable Chips) -->
       <div class="detected-chips" id="detectedChips">
         <span class="chip-placeholder">No objects detected in current frame...</span>
       </div>
 
-      <!-- Detailed Specs Card -->
       <div class="inspector-body" id="inspectorBody">
         <div class="inspector-empty">
-          <div class="empty-icon">🔍</div>
+          <div class="empty-svg-icon">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="22" cy="22" r="14" stroke-dasharray="4 3"/>
+              <circle cx="22" cy="22" r="6"/>
+              <line x1="32.5" y1="32.5" x2="43" y2="43" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </div>
           <h3>Waiting for Target</h3>
-          <p>وجّه الكاميرا نحو موبايل، لاب توب، كيبورد، ماوس، أو أي جهاز لعرض كافة مواصفاته وتفاصيله التقنية تلقائياً.</p>
+          <p class="ar-text">وجّه الكاميرا نحو موبايل، لاب توب، كيبورد، ماوس، أو شاشة لعرض مواصفاته التقنية، متوسط أسعاره في مصر، وأماكن بيعه تلقائياً.</p>
         </div>
       </div>
 
-      <!-- Future Phase 2 AI Deep Analysis Button -->
+      <!-- Real AI Deep Identification Button -->
       <div class="inspector-footer">
         <button class="btn ai-btn" id="aiAnalyzeBtn" disabled>
-          <span>✨ AI Deep Visual Analysis</span>
-          <span class="badge-soon">Phase 2 Ready</span>
+          <span class="ai-btn-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
+            <span id="aiBtnLabel">AI Deep Scan (Exact Model & Price)</span>
+          </span>
+          <span class="badge-ai" id="aiKeyBadge">Gemini Vision</span>
         </button>
       </div>
     </aside>
   </main>
 
-  <!-- Bottom Section: Detection History Log -->
+  <!-- Bottom Section: Detection Mission Log -->
   <section class="panel log-panel">
     <div class="panel-header log-header">
       <div>
         <h2>Detection Mission Log</h2>
-        <span class="sub-label">سجل جميع الأجهزة التي رصدتها العربية مع التوقيت واللقطات</span>
+        <span class="sub-label ar-inline">سجل الأجهزة المرصودة بالتوقيت واللقطات الحية</span>
       </div>
       <div class="log-actions">
-        <input type="text" id="logSearchInput" class="input-field small" placeholder="Filter objects..." />
-        <button class="btn ghost small" id="exportCsvBtn">⬇ Export CSV</button>
-        <button class="btn danger small" id="clearLogBtn">🗑 Clear Log</button>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="logSearchInput" class="input-field small" placeholder="Filter objects..." />
+        </div>
+        <button class="btn ghost small" id="exportCsvBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export CSV</span>
+        </button>
+        <button class="btn danger small" id="clearLogBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>Clear</span>
+        </button>
       </div>
     </div>
 
@@ -202,6 +277,7 @@
             <th>Snapshot</th>
             <th>Detected Object</th>
             <th>Category</th>
+            <th>Est. Price (EGP)</th>
             <th>Confidence</th>
             <th>Time</th>
             <th>Action</th>
@@ -209,25 +285,55 @@
         </thead>
         <tbody id="logTableBody">
           <tr class="empty-row">
-            <td colspan="6">لم يتم رصد أي أجهزة حتى الآن — ابدأ تشغيل الكاميرا لبدء التسجيل التلقائي.</td>
+            <td colspan="7">لم يتم رصد أي أجهزة حتى الآن — شغّل الكاميرا لبدء التسجيل التلقائي.</td>
           </tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <!-- Phase 2 Modal -->
-  <div class="modal-backdrop hidden" id="aiModal">
+  <!-- AI Settings Modal -->
+  <div class="modal-backdrop hidden" id="aiSettingsModal">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>✨ AI Deep Analysis Module</h3>
-        <button class="close-modal" id="closeModalBtn">✕</button>
+        <div class="modal-title-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
+          <h3>AI Deep Scan Configuration</h3>
+        </div>
+        <button class="close-modal" id="closeSettingsBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-      <div class="modal-body" id="aiModalBody"></div>
+      <div class="modal-body">
+        <p class="ar-text modal-note">
+          لتفعيل التعرف الدقيق على <strong>اسم الموديل والماركة والسعر الفعلي في مصر</strong> من الصورة، أضف مفتاح <strong>Gemini API المجاني</strong> من موقع
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+          يُحفظ المفتاح محلياً في متصفحك فقط ولا يُرفع على GitHub.
+        </p>
+
+        <div class="form-group">
+          <label for="apiKeyInput">Gemini API Key</label>
+          <input type="password" id="apiKeyInput" class="input-field full mono" placeholder="AIzaSy..." />
+        </div>
+
+        <div class="form-group">
+          <label for="aiModelSelect">Vision Model</label>
+          <select id="aiModelSelect" class="input-field full mono">
+            <option value="gemini-flash-latest">gemini-flash-latest (Recommended)</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+            <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+          </select>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn primary" id="saveSettingsBtn">Save Configuration</button>
+          <button class="btn danger" id="clearKeyBtn">Remove Key</button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- Toast Notification -->
+  <!-- Toast -->
   <div class="toast hidden" id="toast"></div>
 
   <script src="database.js"></script>
