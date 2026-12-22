@@ -1,39 +1,169 @@
 /**
- * ROVER VISION OS v4.5 — High-Quality Egyptian Arabic Voice Engine & Commands
- * Prioritizes Microsoft Edge Neural Voices (Salma / Shakir ar-EG Natural)
- * Includes interactive Voice Selector + Voice Driving Commands
+ * ROVER VISION OS v4.6 — Studio-Grade Egyptian AI Voice (Gemini TTS) + Fallback + Commands
+ * Works identically with realistic human Egyptian Arabic on Android, iPhone, Chrome & Edge
  */
 window.VoiceAssistant = (function () {
   let enabled = true;
   let voices = [];
   let recognition = null;
   let isListening = false;
+  let isPlayingAudio = false;
+  let currentAudio = null;
+  let currentAudioUrl = null;
   let commandCallbacks = {};
   let uiHooks = {};
 
-  function scoreVoice(v) {
-    const lang = (v.lang || '').toLowerCase().replace('_', '-');
-    const name = (v.name || '').toLowerCase();
-    if (!lang.startsWith('ar') && !name.includes('arabic') && !name.includes('salma') && !name.includes('shakir')) {
-      return -1;
+  // Convert Gemini 16-bit PCM (24kHz mono) base64 to standard playable WAV Blob URL
+  function pcmBase64ToWavUrl(base64Data, mimeType = 'audio/L16;codec=pcm;rate=24000') {
+    if (!/pcm|l16/i.test(mimeType)) {
+      return `data:${mimeType};base64,${base64Data}`;
     }
-    let score = 10;
-    if (lang === 'ar-eg' || name.includes('egypt')) score += 60;
-    if (name.includes('salma') || name.includes('shakir')) score += 50;
-    if (name.includes('natural') || name.includes('online')) score += 45;
-    if (name.includes('google')) score += 25;
-    // Penalize legacy robotic Windows desktop voices when better options exist
-    if (name.includes('hoda') || name.includes('naayf')) score -= 15;
-    return score;
+    const rateMatch = mimeType.match(/rate=(\d+)/i);
+    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+    const binary = atob(base64Data);
+    const len = binary.length;
+    const buffer = new ArrayBuffer(44 + len);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + len, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);            // PCM
+    view.setUint16(22, 1, true);            // Mono
+    view.setUint32(24, sampleRate, true);   // Sample Rate
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);           // 16-bit
+    writeStr(36, 'data');
+    view.setUint32(40, len, true);
+
+    const bytes = new Uint8Array(buffer, 44);
+    for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+
+    const blob = new Blob([buffer], { type: 'audio/wav' });
+    return URL.createObjectURL(blob);
   }
 
-  function getArabicVoicesSorted() {
-    const raw = window.speechSynthesis?.getVoices() || voices;
-    return raw
-      .map((v) => ({ voice: v, score: scoreVoice(v) }))
-      .filter((x) => x.score >= 0)
-      .sort((a, b) => b.score - a.score)
-      .map((x) => x.voice);
+  // Call Gemini TTS API (same free Gemini API key or Cloudflare Worker proxy)
+  async function synthesizeGeminiEgyptianVoice(text) {
+    const apiKey = (localStorage.getItem('rover_gemini_key') || '').trim();
+    const proxyUrl = (localStorage.getItem('rover_proxy_url') || '').trim();
+    if (!apiKey && !proxyUrl) return null;
+
+    const voiceName = localStorage.getItem('rover_ai_voice') || 'Charon';
+    const ttsModel = 'gemini-2.5-flash-preview-tts';
+    const url = proxyUrl
+      ? `${proxyUrl.replace(/\/$/, '')}?model=${encodeURIComponent(ttsModel)}`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent`;
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (!proxyUrl && apiKey) headers['x-goog-api-key'] = apiKey;
+
+    const payload = {
+      contents: [{
+        parts: [{
+          text: `اقرأ الجملة التالية بصوت بشري طبيعي وودود وبلهجة مصرية قاهرية واضحة تماماً بدون أي إضافات:\n${text}`
+        }]
+      }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName }
+          }
+        }
+      }
+    };
+
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+    if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+    const data = await res.json();
+    const audioPart = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+    if (!audioPart) throw new Error('No audio returned');
+
+    return pcmBase64ToWavUrl(audioPart.inlineData.data, audioPart.inlineData.mimeType);
+  }
+
+  // Fallback Browser SpeechSynthesis (if API key not entered yet)
+  function speakBrowserFallback(text) {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const list = window.speechSynthesis.getVoices() || voices;
+      const best =
+        list.find((x) => /salma|shakir/i.test(x.name)) ||
+        list.find((x) => x.lang.toLowerCase().replace('_', '-') === 'ar-eg') ||
+        list.find((x) => x.lang.toLowerCase().startsWith('ar'));
+      if (best) utter.voice = best;
+      utter.lang = best ? best.lang : 'ar-EG';
+      utter.rate = 1.0;
+      utter.onstart = () => { isPlayingAudio = true; uiHooks.onSpeakState?.(true); };
+      utter.onend = utter.onerror = () => { isPlayingAudio = false; uiHooks.onSpeakState?.(false); };
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  }
+
+  async function speak(text, { useAiVoice = true } = {}) {
+    if (!enabled || !text) return;
+    stopSpeaking();
+
+    const hasAi = Boolean((localStorage.getItem('rover_gemini_key') || localStorage.getItem('rover_proxy_url') || '').trim());
+    const engineMode = localStorage.getItem('rover_voice_engine') || 'gemini_ai';
+
+    if (useAiVoice && hasAi && engineMode === 'gemini_ai') {
+      try {
+        isPlayingAudio = true;
+        uiHooks.onSpeakState?.(true, 'جاري توليد الصوت المصري...');
+        const wavUrl = await synthesizeGeminiEgyptianVoice(text);
+        if (!wavUrl || !enabled) {
+          isPlayingAudio = false;
+          uiHooks.onSpeakState?.(false);
+          return;
+        }
+        currentAudioUrl = wavUrl;
+        currentAudio = new Audio(wavUrl);
+        currentAudio.onplay = () => uiHooks.onSpeakState?.(true, 'جاري التحدث بالمصري...');
+        currentAudio.onended = () => {
+          isPlayingAudio = false;
+          uiHooks.onSpeakState?.(false);
+        };
+        currentAudio.onerror = () => {
+          isPlayingAudio = false;
+          uiHooks.onSpeakState?.(false);
+          speakBrowserFallback(text);
+        };
+        await currentAudio.play();
+        return;
+      } catch (err) {
+        console.warn('Gemini AI Voice fallback triggered:', err);
+        isPlayingAudio = false;
+        uiHooks.onSpeakState?.(false);
+      }
+    }
+
+    // Fallback when no API key or quick status cue
+    speakBrowserFallback(text);
+  }
+
+  function stopSpeaking() {
+    if (currentAudio) {
+      try { currentAudio.pause(); currentAudio.currentTime = 0; } catch {}
+      currentAudio = null;
+    }
+    if (currentAudioUrl && currentAudioUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = null;
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    isPlayingAudio = false;
+    uiHooks.onSpeakState?.(false);
   }
 
   function populateVoiceDropdown() {
@@ -41,26 +171,25 @@ window.VoiceAssistant = (function () {
     const hint = document.getElementById('voiceQualityHint');
     if (!select) return;
 
-    const arVoices = getArabicVoicesSorted();
-    const saved = localStorage.getItem('rover_voice_name') || '';
+    const saved = localStorage.getItem('rover_ai_voice') || 'Charon';
+    const hasKey = Boolean((localStorage.getItem('rover_gemini_key') || localStorage.getItem('rover_proxy_url') || '').trim());
 
-    if (arVoices.length === 0) {
-      select.innerHTML = `<option value="">Default System Voice (No Arabic voice detected)</option>`;
-      if (hint) hint.innerHTML = 'تنبيه: متصفحك الحالي لا يحتوي على صوت مصري طبيعي — افتح الموقع على <strong>Microsoft Edge</strong> للحصول على صوت <strong>Salma / Shakir (مصري طبيعي مجاني)</strong>.';
-      return;
-    }
+    const aiVoices = [
+      { id: 'Charon', label: 'Gemini AI — شاب مصري رزين (Charon — Recommended)' },
+      { id: 'Puck',   label: 'Gemini AI — شاب مصري حيوي (Puck)' },
+      { id: 'Fenrir', label: 'Gemini AI — صوت رجالي عميق (Fenrir)' },
+      { id: 'Aoede',  label: 'Gemini AI — صوت نسائي مصري طبيعي (Aoede)' },
+      { id: 'Kore',   label: 'Gemini AI — صوت نسائي هادئ (Kore)' }
+    ];
 
-    select.innerHTML =
-      `<option value="">Auto Best Egyptian Voice (${arVoices[0].name})</option>` +
-      arVoices
-        .map((v) => `<option value="${v.name}" ${saved === v.name ? 'selected' : ''}>${v.name} [${v.lang}]</option>`)
-        .join('');
+    select.innerHTML = aiVoices
+      .map((v) => `<option value="${v.id}" ${saved === v.id ? 'selected' : ''}>${v.label}</option>`)
+      .join('');
 
-    const hasNeural = arVoices.some((v) => /natural|online|salma|shakir/i.test(v.name));
     if (hint) {
-      hint.innerHTML = hasNeural
-        ? 'ممتاز! تم اكتشاف <strong>أصوات مصرية طبيعية عالية الجودة (Natural AI Voice)</strong> على متصفحك.'
-        : 'ملاحظة: الأصوات المتاحة على Chrome قد تبدو آلية — جرب فتح نفس الرابط على <strong>Microsoft Edge</strong> لتفعيل صوت <strong>Salma / Shakir المصري الطبيعي</strong> مجاناً!';
+      hint.innerHTML = hasKey
+        ? 'ممتاز! <strong>الصوت المصري البشري بالذكاء الاصطناعي (Gemini AI Voice)</strong> مفعل ويعمل على الموبايل واللاب بنفس الجودة العالية.'
+        : 'مهم: لتشغيل <strong>الصوت المصري الحقيقي على الموبايل واللاب</strong> (بدل صوت الموبايل الافتراضي)، أضف مفتاح <strong>Gemini API المجاني</strong> في الخانة بالأسفل واضغط Save ثم Test!';
     }
   }
 
@@ -69,13 +198,11 @@ window.VoiceAssistant = (function () {
     uiHooks = hooks;
 
     if ('speechSynthesis' in window) {
-      const load = () => {
-        voices = window.speechSynthesis.getVoices();
-        populateVoiceDropdown();
-      };
+      const load = () => { voices = window.speechSynthesis.getVoices(); };
       load();
       window.speechSynthesis.onvoiceschanged = load;
     }
+    populateVoiceDropdown();
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
@@ -102,72 +229,27 @@ window.VoiceAssistant = (function () {
   function handleVoiceCommand(text) {
     uiHooks.onToast?.(`أمر صوتي: "${text}"`);
     const t = text.toLowerCase();
-
-    if (/(افحص|فحص|صور|شوف|حلل|scan)/.test(t)) {
-      commandCallbacks.onScanNow?.();
-    } else if (/(تقرير|ملخص|احصائيات|رصدنا|report)/.test(t)) {
-      commandCallbacks.onSpeakSummary?.();
-    } else if (/(كمل|اقفل|التالي|ارجع|resume)/.test(t)) {
-      commandCallbacks.onResume?.();
-    } else if (/(اطبع|بي دي اف|pdf|print)/.test(t)) {
-      commandCallbacks.onPrintPdf?.();
-    } else if (/(قف|وقف|فرامل|stop)/.test(t)) {
-      commandCallbacks.onCarStop?.();
-      stopSpeaking();
-    } else if (/(قدام|اطلع|امشي|forward)/.test(t)) {
-      commandCallbacks.onCarPulse?.('F');
-    } else if (/(ورا|ارجع لورا|backward)/.test(t)) {
-      commandCallbacks.onCarPulse?.('B');
-    } else if (/(يمين|right)/.test(t)) {
-      commandCallbacks.onCarPulse?.('R');
-    } else if (/(شمال|يسار|left)/.test(t)) {
-      commandCallbacks.onCarPulse?.('L');
-    } else if (/(اسكت|كتم|بس)/.test(t)) {
-      stopSpeaking();
-    }
+    if (/(افحص|فحص|صور|شوف|حلل|scan)/.test(t)) commandCallbacks.onScanNow?.();
+    else if (/(تقرير|ملخص|احصائيات|رصدنا|report)/.test(t)) commandCallbacks.onSpeakSummary?.();
+    else if (/(كمل|اقفل|التالي|ارجع|resume)/.test(t)) commandCallbacks.onResume?.();
+    else if (/(اطبع|بي دي اف|pdf|print)/.test(t)) commandCallbacks.onPrintPdf?.();
+    else if (/(قف|وقف|فرامل|stop)/.test(t)) { commandCallbacks.onCarStop?.(); stopSpeaking(); }
+    else if (/(قدام|اطلع|امشي|forward)/.test(t)) commandCallbacks.onCarPulse?.('F');
+    else if (/(ورا|ارجع لورا|backward)/.test(t)) commandCallbacks.onCarPulse?.('B');
+    else if (/(يمين|right)/.test(t)) commandCallbacks.onCarPulse?.('R');
+    else if (/(شمال|يسار|left)/.test(t)) commandCallbacks.onCarPulse?.('L');
+    else if (/(اسكت|كتم|بس)/.test(t)) stopSpeaking();
   }
 
   function toggleListening() {
     if (!recognition) return uiHooks.onToast?.('الأوامر الصوتية مدعومة على Chrome و Edge');
-    if (isListening) {
-      recognition.stop();
-    } else {
+    if (isListening) recognition.stop();
+    else {
       try {
         recognition.start();
         uiHooks.onToast?.('الميكروفون شغال! قول: "افحص" أو "تقرير" أو "قدام / يمين / قف"');
       } catch {}
     }
-  }
-
-  function getSelectedVoice() {
-    const arVoices = getArabicVoicesSorted();
-    const saved = localStorage.getItem('rover_voice_name') || '';
-    if (saved) {
-      const exact = arVoices.find((v) => v.name === saved);
-      if (exact) return exact;
-    }
-    return arVoices[0] || null;
-  }
-
-  function speak(text) {
-    if (!enabled || !text || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      const v = getSelectedVoice();
-      if (v) utter.voice = v;
-      utter.lang = v ? v.lang : 'ar-EG';
-      utter.rate = 1.0;
-      utter.pitch = 1.0;
-      utter.onstart = () => uiHooks.onSpeakState?.(true);
-      utter.onend = utter.onerror = () => uiHooks.onSpeakState?.(false);
-      window.speechSynthesis.speak(utter);
-    } catch {}
-  }
-
-  function stopSpeaking() {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    uiHooks.onSpeakState?.(false);
   }
 
   function setEnabled(val) {
@@ -183,6 +265,6 @@ window.VoiceAssistant = (function () {
     setEnabled,
     populateVoiceDropdown,
     isEnabled: () => enabled,
-    isSpeaking: () => Boolean(window.speechSynthesis?.speaking)
+    isSpeaking: () => isPlayingAudio || Boolean(window.speechSynthesis?.speaking)
   };
 })();

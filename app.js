@@ -162,9 +162,9 @@ async function boot() {
     },
     {
       onMicState: (listening) => els.micCommandBtn.classList.toggle('listening', listening),
-      onSpeakState: (speaking) => {
+      onSpeakState: (speaking, label) => {
         els.replayVoiceBtn.classList.toggle('speaking', speaking);
-        els.voiceBtnText.textContent = speaking ? 'جاري التحدث...' : 'استماع بالمصري';
+        els.voiceBtnText.textContent = speaking ? (label || 'جاري التحدث...') : 'استماع بالمصري';
       },
       onToast: showToast
     }
@@ -553,7 +553,7 @@ async function triggerDeepAnalysis(sourceEl, hintPred) {
     await new Promise((r) => setTimeout(r, 550));
     report = HumanSafety.buildHumanDossier(state.latestHumanStatus, snapshotUrl);
   } else {
-    VoiceAssistant.speak('تمام، ثبّت الهدف... جاري الفحص العميق وتجهيز التقرير.');
+    /* AI Egyptian voice speaks the full report automatically once ready */
     if (apiKey || proxyUrl) {
       try {
         report = await callUniversalGeminiVision(snapshotUrl, hintPred?.class || null, apiKey, proxyUrl);
@@ -812,11 +812,14 @@ els.closeSettingsBtn.addEventListener('click', () => els.aiSettingsModal.classLi
 els.aiSettingsModal.addEventListener('click', (e) => { if (e.target === els.aiSettingsModal) els.aiSettingsModal.classList.add('hidden'); });
 
 els.voiceSelect.addEventListener('change', () => {
-  localStorage.setItem('rover_voice_name', els.voiceSelect.value);
+  localStorage.setItem('rover_ai_voice', els.voiceSelect.value);
 });
 els.testVoiceBtn.addEventListener('click', () => {
-  localStorage.setItem('rover_voice_name', els.voiceSelect.value);
-  VoiceAssistant.speak('أهلاً بيك يا هندسة! نظام الرؤية والتحكم في العربية شغال وجاهز لعرض المشروع قدام الدكاترة.');
+  const k = els.apiKeyInput.value.trim();
+  if (k) localStorage.setItem('rover_gemini_key', k);
+  localStorage.setItem('rover_ai_voice', els.voiceSelect.value);
+  VoiceAssistant.populateVoiceDropdown();
+  VoiceAssistant.speak('أهلاً بيك يا هندسة! نظام الرؤية والتحكم في العربية شغال بالصوت المصري الطبيعي وجاهز نبهر الدكاترة يوم المناقشة.');
 });
 
 els.saveSettingsBtn.addEventListener('click', () => {
@@ -825,7 +828,7 @@ els.saveSettingsBtn.addEventListener('click', () => {
   if (k) localStorage.setItem('rover_gemini_key', k); else localStorage.removeItem('rover_gemini_key');
   if (p) localStorage.setItem('rover_proxy_url', p); else localStorage.removeItem('rover_proxy_url');
   localStorage.setItem('rover_gemini_model', els.aiModelSelect.value);
-  localStorage.setItem('rover_voice_name', els.voiceSelect.value);
+  localStorage.setItem('rover_ai_voice', els.voiceSelect.value);
   refreshSettingsUi();
   els.aiSettingsModal.classList.add('hidden');
   showToast('تم حفظ إعدادات الصوت والذكاء الاصطناعي');
