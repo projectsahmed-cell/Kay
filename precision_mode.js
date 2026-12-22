@@ -364,6 +364,7 @@ window.PrecisionMode = (function () {
 You are given enhanced sharpened close-up crop(s) and full view(s) of a device (smartphone, laptop, tablet, smartwatch, mouse, keyboard, or electronic board).
 
 MISSION — IDENTIFY THE EXACT BRAND AND MODEL WITH MAXIMUM PRECISION:
+0. CRITICAL DISTINCTION: NEVER confuse a Tablet (flat 7–13" screen, no attached hinged keyboard) with a Smartphone or Laptop! Also recognize glasses, keys, watches, earbuds, or boards accurately. If the image is genuinely blurry/unidentifiable (<45% confidence), set entity_type="unknown", brand_and_model="Unidentified Object", ar_name="تعذر التعرف على هذا العنصر" instead of guessing!
 1. Perform forensic visual inspection:
    - Camera module geometry (lens count, triangle/vertical/square island, LiDAR scanner dot, LED flash shape & placement, microphone pinhole).
    - Chassis & frame details (flat titanium/aluminum rails, curved edges, antenna bands, button layout, USB-C vs Lightning).

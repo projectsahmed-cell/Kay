@@ -321,3 +321,58 @@ function buildEgyptStoreLinks(query, entityType = 'product') {
     { name: "Sigma PC", url: `https://www.sigma-computer.com/search?search=${q}` }
   ];
 }
+
+// === v6.0 Everyday Items, Tablets & Honest Unknown Profiles ===
+OBJECT_DATABASE["tablet"] = {
+  entity_type: "product",
+  brand_and_model: "Tablet Computer (iPad / Android Tab)",
+  ar_name: "جهاز لوحي (تابلت)",
+  category: "Tablet Computer",
+  description_ar: "جهاز لوحي بشاشة لمس كبيرة (7 إلى 13 بوصة) بدون لوحة مفاتيح ثابتة، مثالي للمذاكرة وقراءة الـ PDF والرسم الهندسي وتدوين الملاحظات.",
+  voice_summary_eg: "ده تابلت يا هندسة، مش موبايل ولا لاب توب! ممتاز للمذاكرة والـ PDF، وأسعاره في مصر بتبدأ من خمسة آلاف جنيه للاقتصادي ولحد خمسين ألف للآيباد برو.",
+  prices_egp: { new_range: "5,500 – 55,000 EGP", used_range: "3,500 – 32,000 EGP", price_tier: "أجهزة لوحية" },
+  variants_and_types: ["تابلت اقتصادي للدراسة (Lenovo Tab / Galaxy Tab A9)", "تابلت بالقلم للمذاكرة (Galaxy Tab S9 FE / Xiaomi Pad 6)", "فئة احترافية (Apple iPad Air / iPad Pro)"],
+  specs: { "الشاشة": "8.7\" – 13\" IPS / AMOLED", "دعم القلم": "Stylus / S-Pen / Apple Pencil", "البطارية": "7000 – 10,000+ mAh", "النظام": "Android / iPadOS" },
+  pros: ["شاشة مريحة جداً لقراءة الكتب والمحاضرات والـ PDF", "بطارية تدوم طوال اليوم الدراسي وخفيف الوزن"],
+  cons: ["لا يغني بالكامل عن اللاب توب في البرمجة الثقيلة وبرامج الهندسة"],
+  alternatives: ["Samsung Galaxy Tab S9 FE (معه القلم في العلبة)", "Xiaomi Pad 6", "Apple iPad 10th Gen"],
+  buying_tip_eg: "لو هتجيبه للمذاكرة والجامعة، اختار موديل بيدعم Palm Rejection وقلم مخصص زي Galaxy Tab S9 FE أو iPad.",
+  physical_places_egypt: ["فروع B.TECH و 2B", "توكيلات Tradeline و Switch Plus", "أمازون ونون مصر"],
+  search_query: "tablet ipad samsung galaxy tab"
+};
+
+OBJECT_DATABASE["glasses"] = {
+  entity_type: "everyday_item",
+  brand_and_model: "Eyeglasses / Sunglasses",
+  ar_name: "نظارة (طبية / شمسية)",
+  category: "Eyewear & Accessories",
+  description_ar: "نظارة لحماية العين من أشعة الشمس أو تصحيح النظر أو الحماية من الضوء الأزرق المنبعث من شاشات البرمجة.",
+  voice_summary_eg: "يا سلام على الشياكة! دي نضارة جميلة يا هندسة، ولو بتقعد كتير قدام الكود أنصحك بعدسات Blue Cut لحماية عينك.",
+  prices_egp: { new_range: "350 – 8,500 EGP", used_range: "—", price_tier: "إكسسوارات وبصريات" },
+  variants_and_types: ["نظارة طبية بعدسات Blue Cut للشاشات", "نظارة شمسية UV400 Polarized", "نظارة فريم طبي مع كليب شمس مغناطيسي"],
+  specs: { "الحماية": "UV400 / Anti-Reflection / Blue Cut", "الخامة": "Acetate / TR90 / Metal", "الاستخدام": "تصحيح نظر أو حماية من الشمس", "الوزن": "خفيف للاستخدام اليومي" },
+  pros: ["حماية العين من إجهاد الشاشات والأشعة فوق البنفسجية"],
+  cons: ["العدسات الرخيصة غير المفلترة تضر العين في الشمس"],
+  alternatives: ["عدسات Blue Cut للبرمجة", "نظارات Polarized للقيادة"],
+  buying_tip_eg: "أهم حاجة في النضارة الشمسية إنها تكون UV400 حقيقية مش مجرد زجاج غامق، ودايماً نظفها بمنديل مايكروفايبر.",
+  physical_places_egypt: ["محلات البصريات (مغربي / بركة / الجولدن)", "وسط البلد وشارع شريف", "أمازون ونون مصر"],
+  search_query: "blue light blocking sunglasses eyeglasses"
+};
+
+OBJECT_DATABASE["keys"] = {
+  entity_type: "everyday_item",
+  brand_and_model: "Metal Keys / Keychain",
+  ar_name: "مفاتيح (شقة / سيارة)",
+  category: "Personal Essentials",
+  description_ar: "مجموعة مفاتيح معدنية لفتح الأقفال والأبواب أو تشغيل السيارة، غالباً ما تُحفظ في ميدالية مفاتيح.",
+  voice_summary_eg: "هاها! دي مفاتيح شقة تقريباً يا هندسة، خلي بالك عليها كويس أوعى تنساها جوه الشقة وتقف على السلم بالليل!",
+  prices_egp: { new_range: "20 – 150 EGP (للنسخة)", used_range: "—", price_tier: "متعلقات شخصية" },
+  variants_and_types: ["مفاتيح شقة عادية أو كمبيوتر", "مفاتيح سيارة بريموت وشفرة Immobilizer", "أقفال ذكية بالبصمة (Smart Lock)"],
+  specs: { "الخامة": "نحاس مطلي / فولاذ", "الاستخدام": "تأمين وفتح الأبواب", "الأمان": "يُفضل عمل نسخة احتياطية", "ملاحظة": "لا تنشر صورة قريبة لأسنان المفتاح أونلاين" },
+  pros: ["أداة أمان يومية لا غنى عنها"],
+  cons: ["سهلة النسيان أو الضياع بدون ميدالية واضحة أو AirTag"],
+  alternatives: ["أقفال ذكية بالبصمة والرقم السري", "تتبع المفاتيح بـ AirTag / SmartTag"],
+  buying_tip_eg: "خلي دايماً نسخة احتياطية مع حد قريب منك، وممكن تركب عليها Smart Tag لو بتنسى مكانها كتير.",
+  physical_places_egypt: ["محلات نسخ المفاتيح والأقفال", "أمازون مصر (ميداليات وأجهزة تتبع)"],
+  search_query: "keychain smart key finder tracker"
+};

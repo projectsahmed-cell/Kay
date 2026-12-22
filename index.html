@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#04070f" />
-  <title>ROVER VISION OS v5.5 — Autonomous AI Vision & Rover Control</title>
+  <title>ROVER VISION OS v6.0 — Autonomous AI Vision & Rover Control</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,7 +30,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v5.5</small></h1>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v6.0</small></h1>
         <p class="brand-sub">High-Precision AI Vision • ESP32-S3 Drive • Egyptian Voice</p>
       </div>
     </div>
@@ -194,6 +194,10 @@
       <!-- Bottom Vision Controls -->
       <div class="vision-footer">
         <div class="footer-toggles">
+          <select id="personaModeSelect" class="mode-select" title="أسلوب التحدث والشخصية">
+            <option value="witty">دردشة مصرية مرحة</option>
+            <option value="academic">عرض أكاديمي للجنة</option>
+          </select>
           <select id="scanModeSelect" class="mode-select">
             <option value="universal">Universal (All + Humans)</option>
             <option value="products_only">Products & HW Only</option>
@@ -473,6 +477,7 @@
   <script src="voice_assistant.js"></script>
   <script src="mission_report.js"></script>
   <script src="hardware_guide.js"></script>
+  <script src="scene_analyzer.js"></script>
   <script src="precision_mode.js"></script>
   <script src="app.js"></script>
 </body>
