@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROVER VISION OS — Smart Object Recognition Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <!-- TensorFlow.js & COCO-SSD Model -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+</head>
+<body>
+  <div class="bg-grid"></div>
+
+  <!-- Top Navigation / Telemetry Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <span class="pulse-ring"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">ROVER<span>VISION</span> OS</h1>
+        <p class="brand-sub">Autonomous Object Detection & Specs Telemetry</p>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="stat-pill" id="modelStatusPill">
+        <span class="status-dot loading" id="modelDot"></span>
+        <span id="modelStatusText">Loading AI Model...</span>
+      </div>
+      <div class="stat-pill mono">
+        <span class="label">FPS</span>
+        <span class="val" id="fpsValue">0</span>
+      </div>
+      <div class="stat-pill mono">
+        <span class="label">IN FRAME</span>
+        <span class="val accent" id="inFrameCount">0</span>
+      </div>
+      <div class="stat-pill mono">
+        <span class="label">LOGGED</span>
+        <span class="val emerald" id="totalLoggedCount">0</span>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button class="icon-btn" id="soundToggleBtn" title="Toggle Detection Sound">
+        <span id="soundIcon">🔊</span>
+      </button>
+      <button class="icon-btn" id="scanlineToggleBtn" title="Toggle HUD Scanner">
+        <span>📡</span>
+      </button>
+      <button class="icon-btn" id="fullscreenBtn" title="Fullscreen Mode">
+        <span>⛶</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Column: Live Vision Stage -->
+    <section class="panel vision-panel">
+      <!-- Source Switcher Bar -->
+      <div class="source-bar">
+        <div class="source-tabs">
+          <button class="tab-btn active" data-source="webcam">📷 Webcam (Test)</button>
+          <button class="tab-btn" data-source="rpi">🤖 Raspberry Pi Stream</button>
+          <button class="tab-btn" data-source="image">🖼️ Test Image</button>
+        </div>
+
+        <div class="source-controls">
+          <!-- Webcam Controls -->
+          <div class="ctrl-group" id="webcamControls">
+            <button class="btn primary" id="startWebcamBtn">Start Camera</button>
+            <button class="btn danger hidden" id="stopWebcamBtn">Stop</button>
+          </div>
+
+          <!-- Raspberry Pi Controls -->
+          <div class="ctrl-group hidden" id="rpiControls">
+            <input type="text" id="rpiUrlInput" class="input-field mono" placeholder="http://192.168.1.50:5000/video_feed" value="http://192.168.1.50:5000/video_feed" />
+            <button class="btn primary" id="connectRpiBtn">Connect Stream</button>
+            <button class="btn danger hidden" id="disconnectRpiBtn">Disconnect</button>
+          </div>
+
+          <!-- Image Test Controls -->
+          <div class="ctrl-group hidden" id="imageControls">
+            <label class="btn primary file-label">
+              Upload Photo
+              <input type="file" id="imageUploadInput" accept="image/*" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Camera Viewport -->
+      <div class="viewport-stage" id="viewportStage">
+        <!-- HUD Corner Brackets -->
+        <div class="hud-corner tl"></div>
+        <div class="hud-corner tr"></div>
+        <div class="hud-corner bl"></div>
+        <div class="hud-corner br"></div>
+        <div class="scanner-line" id="scannerLine"></div>
+
+        <!-- Live Badge -->
+        <div class="live-indicator hidden" id="liveBadge">
+          <span class="rec-dot"></span>
+          <span id="liveBadgeText">LIVE FEED</span>
+        </div>
+
+        <!-- Placeholder State -->
+        <div class="empty-stage" id="emptyStage">
+          <div class="radar-circle"></div>
+          <h2>Vision Feed Standby</h2>
+          <p>اختر <strong>Webcam</strong> للتجربة الفورية، أو <strong>Raspberry Pi Stream</strong> لربط كاميرا العربية.</p>
+        </div>
+
+        <!-- Error Banner -->
+        <div class="stage-alert hidden" id="stageAlert"></div>
+
+        <!-- Media + Canvas Tight Wrapper (guarantees pixel-perfect bounding boxes) -->
+        <div class="media-wrapper hidden" id="mediaWrapper">
+          <video id="webcamVideo" autoplay muted playsinline class="hidden"></video>
+          <img id="rpiStreamImg" crossorigin="anonymous" alt="Raspberry Pi Live Feed" class="hidden" />
+          <img id="testImageEl" alt="Test Image" class="hidden" />
+          <canvas id="overlayCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Bottom Vision Controls -->
+      <div class="vision-footer">
+        <div class="slider-control">
+          <label for="confidenceSlider">Confidence Threshold: <strong class="mono accent" id="confidenceVal">55%</strong></label>
+          <input type="range" id="confidenceSlider" min="30" max="95" value="55" />
+        </div>
+
+        <div class="footer-btns">
+          <button class="btn ghost" id="freezeBtn" disabled>⏸ Freeze Frame</button>
+          <button class="btn ghost" id="manualSnapBtn" disabled>📸 Save Snapshot</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Active Object Specs Inspector -->
+    <aside class="panel inspector-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Object Intelligence</h2>
+          <span class="sub-label">Live Technical Specifications</span>
+        </div>
+        <button class="pin-btn hidden" id="unpinBtn" title="Resume Auto-Tracking">📌 Pinned (Click to Unlock)</button>
+      </div>
+
+      <!-- Active Objects in Frame (Clickable Chips) -->
+      <div class="detected-chips" id="detectedChips">
+        <span class="chip-placeholder">No objects detected in current frame...</span>
+      </div>
+
+      <!-- Detailed Specs Card -->
+      <div class="inspector-body" id="inspectorBody">
+        <div class="inspector-empty">
+          <div class="empty-icon">🔍</div>
+          <h3>Waiting for Target</h3>
+          <p>وجّه الكاميرا نحو موبايل، لاب توب، كيبورد، ماوس، أو أي جهاز لعرض كافة مواصفاته وتفاصيله التقنية تلقائياً.</p>
+        </div>
+      </div>
+
+      <!-- Future Phase 2 AI Deep Analysis Button -->
+      <div class="inspector-footer">
+        <button class="btn ai-btn" id="aiAnalyzeBtn" disabled>
+          <span>✨ AI Deep Visual Analysis</span>
+          <span class="badge-soon">Phase 2 Ready</span>
+        </button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Bottom Section: Detection History Log -->
+  <section class="panel log-panel">
+    <div class="panel-header log-header">
+      <div>
+        <h2>Detection Mission Log</h2>
+        <span class="sub-label">سجل جميع الأجهزة التي رصدتها العربية مع التوقيت واللقطات</span>
+      </div>
+      <div class="log-actions">
+        <input type="text" id="logSearchInput" class="input-field small" placeholder="Filter objects..." />
+        <button class="btn ghost small" id="exportCsvBtn">⬇ Export CSV</button>
+        <button class="btn danger small" id="clearLogBtn">🗑 Clear Log</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="log-table">
+        <thead>
+          <tr>
+            <th>Snapshot</th>
+            <th>Detected Object</th>
+            <th>Category</th>
+            <th>Confidence</th>
+            <th>Time</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="logTableBody">
+          <tr class="empty-row">
+            <td colspan="6">لم يتم رصد أي أجهزة حتى الآن — ابدأ تشغيل الكاميرا لبدء التسجيل التلقائي.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Phase 2 Modal -->
+  <div class="modal-backdrop hidden" id="aiModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>✨ AI Deep Analysis Module</h3>
+        <button class="close-modal" id="closeModalBtn">✕</button>
+      </div>
+      <div class="modal-body" id="aiModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="database.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
