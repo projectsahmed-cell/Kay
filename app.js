@@ -6,8 +6,8 @@
 const DEFAULT_PROXY = 'https://rover-ai.projecsahmed.workers.dev';
 const HISTORY_STORAGE_KEY = 'rover_lite_history_v1';
 const MODEL_FALLBACKS = [
-  'gemini-flash-latest',
   'gemini-flash-lite-latest',
+  'gemini-flash-latest',
   'gemini-2.5-flash-lite',
   'gemini-3-flash-preview'
 ];
@@ -220,7 +220,7 @@ els.testConnBtn.addEventListener('click', async () => {
           break;
         }
         lastProxyErr = `HTTP ${r.status} (${m}): ${txt.slice(0, 90)}`;
-        if (r.status !== 404) break;
+        if (r.status !== 404 && r.status !== 429) break;
       } catch (e) {
         lastProxyErr = e.message;
         break;
@@ -248,7 +248,7 @@ els.testConnBtn.addEventListener('click', async () => {
           break;
         }
         lastDirectErr = `HTTP ${r.status} (${m}): ${txt.slice(0, 90)}`;
-        if (r.status !== 404) break;
+        if (r.status !== 404 && r.status !== 429) break;
       } catch (e) {
         lastDirectErr = e.message;
         break;
@@ -640,10 +640,18 @@ async function callGeminiSmart(dataUrl, cancelSignal) {
           const rawBody = await res.text();
 
           if (!res.ok) {
-            if (res.status === 404) {
-              lastReason = `الموديل ${model} غير متاح (404) — جاري تجربة البديل`;
-              modelNotFound = true;
-              break; // try next model
+            if (res.status === 404 || res.status === 429) {
+              if (res.status === 429 && useGrounding) {
+                lastReason = 'جاري إعادة المحاولة بدون بحث Google';
+                continue;
+              }
+              let detail = '';
+              try { detail = JSON.parse(rawBody)?.error?.message || ''; } catch {}
+              lastReason = res.status === 429
+                ? `كوتة ${model} ممتلئة (429): ${detail.slice(0, 95)}`
+                : `الموديل ${model} غير متاح (404)`;
+              modelNotFound = true; // try next model with separate quota
+              break;
             }
             if (res.status === 400 && useGrounding) {
               lastReason = 'جاري إعادة المحاولة بدون بحث Google';
