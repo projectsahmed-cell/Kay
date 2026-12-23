@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION LITE v8.8 — Groq + Gemini AI</title>
+  <title>ROVER VISION v9.0 HYBRID — Local DB + Live Target Lock + AI</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=8.8" />
+  <link rel="stylesheet" href="style.css?v=9.0" />
 </head>
 <body>
   <header class="topbar">
@@ -18,8 +18,8 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.8</small></h1>
-        <p class="brand-sub">Groq Llama 4 Vision + Gemini AI • صوت مصري طبيعي</p>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.0 HYBRID</small></h1>
+        <p class="brand-sub" id="dbBadgeText">جاري تحميل قاعدة البيانات والرؤية المحلية...</p>
       </div>
     </div>
 
@@ -36,7 +36,7 @@
   </header>
 
   <main class="container">
-    <!-- Camera & Capture Panel -->
+    <!-- Camera, Live Bounding Boxes & Countdown Lock-On Panel -->
     <section class="card">
       <div class="card-head">
         <div class="tabs">
@@ -78,39 +78,57 @@
         </div>
       </div>
 
+      <!-- Live Stage with Exact Bounding-Box Overlay Canvas -->
       <div class="viewport" id="viewport">
         <div class="empty-view" id="emptyView">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
             <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
             <circle cx="12" cy="13" r="3"/>
           </svg>
-          <h3>الكاميرا في وضع الاستعداد</h3>
-          <p>وصّل كاميرا <code class="ltr">192.168.5.1</code> أو افتح <strong>كاميرا الجهاز</strong> أو اختار <strong>رفع / تصوير</strong>.</p>
+          <h3>الرادار المحلي وقاعدة البيانات جاهزين</h3>
+          <p>وصّل <code class="ltr">192.168.5.1</code> أو افتح <strong>كاميرا الجهاز</strong>؛ هيعلم على أي عنصر ويعد تنازلي ويطلع نتيجته من الداتا بيز فوراً.</p>
         </div>
 
-        <img id="espImg" crossorigin="anonymous" alt="ESP32-CAM Frame" class="media hidden" />
-        <video id="camVideo" autoplay muted playsinline class="media hidden"></video>
-        <img id="photoImg" alt="Uploaded Photo" class="media hidden" />
+        <div class="media-stage hidden" id="mediaStage">
+          <img id="espImg" crossorigin="anonymous" alt="ESP32-CAM Frame" class="media hidden" />
+          <video id="camVideo" autoplay muted playsinline class="media hidden"></video>
+          <img id="photoImg" alt="Uploaded Photo" class="media hidden" />
+          <canvas id="overlayCanvas" class="overlay-canvas" title="اضغط على أي مربع لتحديد العنصر وفحصه"></canvas>
+        </div>
+
+        <!-- Live Target Lock & Countdown HUD Banner -->
+        <div class="lock-hud hidden" id="lockHud">
+          <div class="lock-hud-top">
+            <span id="lockHudText">🎯 وجه الكاميرا نحو المنتج للتحديد التلقائي...</span>
+            <span class="lock-hud-sec" id="lockHudSec"></span>
+          </div>
+          <div class="lock-bar-bg"><div class="lock-bar-fill" id="lockBarFill"></div></div>
+        </div>
 
         <div class="scan-loader hidden" id="scanLoader">
           <div class="spinner"></div>
-          <span id="loaderMsg">جاري تحليل الصورة... (0ث)</span>
-          <button class="btn danger small" id="cancelScanBtn" type="button">إلغاء الفحص</button>
+          <span id="loaderMsg">جاري الفحص الدقيق... (0ث)</span>
+          <button class="btn danger small" id="cancelScanBtn" type="button">إلغاء</button>
         </div>
 
         <div class="alert-bar hidden" id="alertBar"></div>
       </div>
 
+      <!-- Footer Controls: Local DB Scan + Optional AI Deep Scan -->
       <div class="card-foot">
-        <button class="btn analyze-btn" id="analyzeBtn" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
-          <span id="analyzeBtnText">تحليل الصورة الآن بالذكاء الاصطناعي</span>
-        </button>
+        <div class="dual-btn-row">
+          <button class="btn db-scan-btn" id="dbScanBtn" disabled>
+            <span>⚡ فحص فوري من الداتا بيز (أوفلاين)</span>
+          </button>
+          <button class="btn ai-scan-btn" id="analyzeBtn" disabled>
+            <span>✨ تحديد الموديل بالـ AI</span>
+          </button>
+        </div>
 
         <div class="foot-opts">
-          <label class="chk-pill" title="يبعت الصورة أوتوماتيك كل 6 ثواني لما المشهد يتغير">
-            <input type="checkbox" id="autoScanChk" />
-            <span>فحص تلقائي عند تغيّر المشهد</span>
+          <label class="chk-pill" title="رسم مربعات التحديد والعد التنازلي التلقائي">
+            <input type="checkbox" id="autoBoxChk" checked />
+            <span>مربعات التحديد + العد التنازلي التلقائي</span>
           </label>
 
           <select id="personaSelect" class="field small-select">
@@ -118,22 +136,29 @@
             <option value="witty">دردشة مصرية مرحة</option>
           </select>
         </div>
+
+        <!-- Direct Browse / Search in database.js -->
+        <div class="db-quick-row">
+          <select id="dbBrowserSelect" class="field" style="flex:1;">
+            <option value="">📂 استعراض مباشر من الداتا بيز المتخزنة...</option>
+          </select>
+        </div>
       </div>
     </section>
 
-    <!-- Instant AI Result Panel -->
+    <!-- Instant Result Panel (Database + AI) -->
     <section class="card result-card">
       <div class="card-head">
         <div>
-          <h2>نتيجة التحليل والتفاصيل</h2>
-          <span class="sub">الموديل • المواصفات • السعر وأماكن البيع في مصر</span>
+          <h2>نتيجة الفحص والتفاصيل</h2>
+          <span class="sub">قاعدة البيانات المحلية • المواصفات • الأسعار في مصر</span>
         </div>
         <button class="btn ghost small hidden" id="speakBtn">استماع بالمصري</button>
       </div>
 
       <div class="result-body" id="resultBody">
         <div class="result-empty">
-          <p>اضغط <strong>تحليل الصورة الآن</strong> لعرض كامل تفاصيل الجهاز وأسعاره في مصر هنا في ثانية واحدة عبر <strong>Groq + Gemini</strong>.</p>
+          <p>وجّه الكاميرا على أي جهاز (هيعلم عليه بمربع ويعد تنازلي <strong>2.0 ثانية</strong>) أو اختار منتج من الداتا بيز لعرض كل تفاصيله فوراً.</p>
         </div>
       </div>
     </section>
@@ -156,19 +181,19 @@
           <tr>
             <th>اللقطة</th>
             <th>العنصر / الموديل</th>
-            <th>التصنيف</th>
+            <th>المصدر / التصنيف</th>
             <th>متوسط السعر في مصر</th>
             <th>الوقت</th>
           </tr>
         </thead>
         <tbody id="logBody">
-          <tr class="empty-row"><td colspan="5">لم يتم فحص أي صورة بعد.</td></tr>
+          <tr class="empty-row"><td colspan="5">لم يتم فحص أي عنصر بعد.</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <!-- Settings, Groq Engine & Egyptian Voices Modal -->
+  <!-- Settings & Voices Modal -->
   <div class="modal-bg hidden" id="settingsModal">
     <div class="modal" style="max-height:90vh;overflow-y:auto;">
       <div class="modal-head">
@@ -177,19 +202,19 @@
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label>محرك تحليل الصور (AI Engine عبر Cloudflare)</label>
+          <label>محرك الـ AI الإضافي (عند الضغط على زر تحديد الموديل بالـ AI)</label>
           <select id="engineSelect" class="field full">
-            <option value="groq">⚡ Groq Vision — Llama 4 Scout (الأسرع 1 ثانية + كوتة ضخمة)</option>
-            <option value="auto">🔄 مزدوج تلقائي (Groq أولاً + Gemini احتياطي)</option>
-            <option value="gemini">✨ Gemini AI أولاً (+ Groq احتياطي)</option>
+            <option value="groq">⚡ Groq Vision — Llama 4 Scout (الأسرع)</option>
+            <option value="auto">🔄 مزدوج تلقائي (Groq + Gemini)</option>
+            <option value="gemini">✨ Gemini AI</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label>موديل Groq (لتحليل الصور والرد السريع)</label>
+          <label>موديل Groq</label>
           <select id="groqModelSelect" class="field full ltr">
-            <option value="meta-llama/llama-4-scout-17b-16e-instruct">Llama 4 Scout 17B Vision (الأسرع)</option>
-            <option value="meta-llama/llama-4-maverick-17b-128e-instruct">Llama 4 Maverick 17B Vision (الأدق)</option>
+            <option value="meta-llama/llama-4-scout-17b-16e-instruct">Llama 4 Scout 17B Vision</option>
+            <option value="meta-llama/llama-4-maverick-17b-128e-instruct">Llama 4 Maverick 17B Vision</option>
           </select>
         </div>
 
@@ -197,10 +222,10 @@
           <label>الصوت المصري الطبيعي (AI Voice)</label>
           <div style="display:flex;gap:8px;">
             <select id="voiceSelect" class="field" style="flex:1;">
-              <option value="Charon">Charon — صوت رجل رخيم وواضح (الأفضل)</option>
-              <option value="Orus">Orus — صوت رجل رسمي (ممتاز للجنة)</option>
+              <option value="Charon">Charon — صوت رجل رخيم وواضح</option>
+              <option value="Orus">Orus — صوت رجل رسمي للجنة</option>
               <option value="Fenrir">Fenrir — صوت رجل عميق وقوي</option>
-              <option value="Puck">Puck — صوت شبابي مرح (للدردشة)</option>
+              <option value="Puck">Puck — صوت شبابي مرح</option>
               <option value="Kore">Kore — صوت أنثوي واضح</option>
               <option value="Aoede">Aoede — صوت أنثوي هادئ</option>
             </select>
@@ -211,18 +236,18 @@
         <div class="form-group">
           <label class="chk-pill" style="width:100%;justify-content:flex-start;">
             <input type="checkbox" id="autoVoiceChk" />
-            <span>تشغيل الصوت المصري تلقائياً بعد كل فحص</span>
+            <span>تشغيل الصوت تلقائياً بعد كل فحص</span>
           </label>
         </div>
 
         <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
 
         <div class="form-group">
-          <label>طريقة الاتصال</label>
+          <label>طريقة الاتصال بالـ AI</label>
           <select id="connModeSelect" class="field full">
-            <option value="proxy">عبر Cloudflare Worker Proxy (مخفي — يشغّل Groq + Gemini)</option>
+            <option value="proxy">عبر Cloudflare Worker Proxy (مخفي)</option>
             <option value="auto">ذكي تلقائي (Cloudflare ثم المباشر)</option>
-            <option value="direct">مباشر بمفتاح Gemini فقط (بدون Groq)</option>
+            <option value="direct">مباشر بمفتاح Gemini</option>
           </select>
         </div>
 
@@ -232,12 +257,12 @@
         </div>
 
         <div class="form-group">
-          <label>مفتاح Gemini API الاحتياطي (اختياري — للصوت أو الاتصال المباشر)</label>
+          <label>مفتاح Gemini API (اختياري للصوت أو الاتصال المباشر)</label>
           <input type="password" id="apiKeyInput" class="field full ltr" placeholder="AIzaSy..." />
         </div>
 
         <div class="form-group">
-          <label>موديل Gemini الاحتياطي</label>
+          <label>موديل Gemini</label>
           <select id="modelSelect" class="field full ltr">
             <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
             <option value="gemini-flash-latest">gemini-flash-latest</option>
@@ -248,7 +273,7 @@
         <div class="form-group">
           <label class="chk-pill" style="width:100%;justify-content:flex-start;">
             <input type="checkbox" id="groundingChk" />
-            <span>تفعيل بحث Google الحي (يستخدم Gemini — أبطأ ومحدود الكوتة)</span>
+            <span>تفعيل بحث Google الحي</span>
           </label>
         </div>
 
@@ -256,7 +281,7 @@
 
         <div class="modal-actions">
           <button class="btn primary" id="saveSettingsBtn">حفظ الإعدادات</button>
-          <button class="btn ghost" id="testConnBtn" type="button">اختبار Groq + Gemini</button>
+          <button class="btn ghost" id="testConnBtn" type="button">اختبار الاتصال</button>
         </div>
       </div>
     </div>
@@ -264,6 +289,10 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="app.js?v=8.8"></script>
+  <!-- Local Database + Lightweight Offline Object Detector -->
+  <script src="database.js"></script>
+  <script src="vendor/tf.min.js"></script>
+  <script src="vendor/coco-ssd.min.js"></script>
+  <script src="app.js?v=9.0"></script>
 </body>
 </html>

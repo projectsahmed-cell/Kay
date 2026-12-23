@@ -333,3 +333,93 @@ body {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.07); }
 }
+
+/* === Hybrid Bounding Box Overlay + Countdown HUD + Dual Scan (v9.0) === */
+.media-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 430px;
+}
+.overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lock-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  background: rgba(7, 11, 20, 0.88);
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  border-radius: 9px;
+  padding: 7px 11px;
+  z-index: 12;
+  pointer-events: none;
+}
+.lock-hud.locking {
+  border-color: var(--amber);
+  background: rgba(24, 18, 6, 0.92);
+}
+.lock-hud.locked {
+  border-color: var(--green);
+  background: rgba(6, 26, 18, 0.92);
+}
+.lock-hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+.lock-hud-sec {
+  color: var(--amber);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.82rem;
+}
+.lock-hud.locked .lock-hud-sec { color: #34d399; }
+.lock-bar-bg {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 5px;
+}
+.lock-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--cyan), var(--amber), var(--green));
+  transition: width 0.1s linear;
+}
+.dual-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.btn.db-scan-btn {
+  padding: 11px 10px;
+  font-size: 0.84rem;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #03140d;
+}
+.btn.ai-scan-btn {
+  padding: 11px 10px;
+  font-size: 0.84rem;
+  background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+  color: #04101c;
+}
+.db-quick-row {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 560px) {
+  .dual-btn-row { grid-template-columns: 1fr; }
+}
