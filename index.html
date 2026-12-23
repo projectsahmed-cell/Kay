@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION LITE v8.5 — Fast AI Camera Scanner</title>
+  <title>ROVER VISION LITE v8.6 — Groq + Gemini AI</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=8.5" />
+  <link rel="stylesheet" href="style.css?v=8.6" />
 </head>
 <body>
   <header class="topbar">
@@ -18,8 +18,8 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.5</small></h1>
-        <p class="brand-sub">سريع • خفيف للأندرويد • ESP32-CAM & Gemini AI</p>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.6</small></h1>
+        <p class="brand-sub">Groq Llama 4 Vision + Gemini AI • صوت مصري طبيعي</p>
       </div>
     </div>
 
@@ -30,7 +30,7 @@
       </span>
       <button class="btn ghost small" id="settingsBtn">
         <i class="key-indicator" id="keyIndicator"></i>
-        <span>الإعدادات</span>
+        <span>الإعدادات والأصوات</span>
       </button>
     </div>
   </header>
@@ -108,7 +108,7 @@
         </button>
 
         <div class="foot-opts">
-          <label class="chk-pill" title="يبعت الصورة للـ API أوتوماتيك كل 6 ثواني لما المشهد يتغير">
+          <label class="chk-pill" title="يبعت الصورة أوتوماتيك كل 6 ثواني لما المشهد يتغير">
             <input type="checkbox" id="autoScanChk" />
             <span>فحص تلقائي عند تغيّر المشهد</span>
           </label>
@@ -133,13 +133,13 @@
 
       <div class="result-body" id="resultBody">
         <div class="result-empty">
-          <p>اضغط <strong>تحليل الصورة الآن</strong> لعرض كامل تفاصيل الجهاز وأسعاره في مصر هنا في ثوانٍ.</p>
+          <p>اضغط <strong>تحليل الصورة الآن</strong> لعرض كامل تفاصيل الجهاز وأسعاره في مصر هنا في ثانية واحدة عبر <strong>Groq + Gemini</strong>.</p>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Saved History Archive (Persisted in localStorage) -->
+  <!-- Saved History Archive -->
   <section class="card history-card">
     <div class="card-head">
       <div>
@@ -168,48 +168,36 @@
     </div>
   </section>
 
-  <!-- Settings & Diagnostics Modal -->
+  <!-- Settings, Groq Engine & Egyptian Voices Modal -->
   <div class="modal-bg hidden" id="settingsModal">
-    <div class="modal">
+    <div class="modal" style="max-height:90vh;overflow-y:auto;">
       <div class="modal-head">
-        <h3>إعدادات الذكاء الاصطناعي والاتصال</h3>
+        <h3>إعدادات الذكاء الاصطناعي والأصوات المصرية</h3>
         <button class="close-btn" id="closeSettingsBtn">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label>طريقة الاتصال بـ Gemini AI</label>
-          <select id="connModeSelect" class="field full">
-            <option value="auto">ذكي تلقائي (Cloudflare Proxy ثم المباشر لو بطيء/محجوب)</option>
-            <option value="direct">مباشر بمفتاح Gemini (الأسرع في مصر — 2 ثانية)</option>
-            <option value="proxy">عبر Cloudflare Worker Proxy فقط (مخفي)</option>
+          <label>محرك تحليل الصور (AI Engine عبر Cloudflare)</label>
+          <select id="engineSelect" class="field full">
+            <option value="groq">⚡ Groq Vision — Llama 4 Scout (الأسرع 1 ثانية + كوتة ضخمة)</option>
+            <option value="auto">🔄 مزدوج تلقائي (Groq أولاً + Gemini احتياطي)</option>
+            <option value="gemini">✨ Gemini AI أولاً (+ Groq احتياطي)</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label>رابط Cloudflare Worker Proxy</label>
-          <input type="text" id="proxyUrlInput" class="field full ltr" value="https://rover-ai.projecsahmed.workers.dev" />
-        </div>
-
-        <div class="form-group">
-          <label>مفتاح Gemini API (احتياطي / مباشر — يُحفظ على جهازك فقط)</label>
-          <input type="password" id="apiKeyInput" class="field full ltr" placeholder="AIzaSy..." />
-        </div>
-
-        <div class="form-group">
-          <label>الموديل (Model)</label>
-          <select id="modelSelect" class="field full ltr">
-            <option value="gemini-flash-lite-latest">gemini-flash-lite-latest (أعلى كوتة مجانية وأسرع)</option>
-            <option value="gemini-flash-latest">gemini-flash-latest</option>
-            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-            <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label class="chk-pill" style="width:100%;justify-content:flex-start;">
-            <input type="checkbox" id="groundingChk" />
-            <span>تفعيل بحث Google الحي (أدق للأسعار لكنه أبطأ 5-10 ثواني)</span>
-          </label>
+          <label>الصوت المصري الطبيعي (AI Voice)</label>
+          <div style="display:flex;gap:8px;">
+            <select id="voiceSelect" class="field" style="flex:1;">
+              <option value="Charon">Charon — صوت رجل رخيم وواضح (الأفضل)</option>
+              <option value="Orus">Orus — صوت رجل رسمي (ممتاز للجنة)</option>
+              <option value="Fenrir">Fenrir — صوت رجل عميق وقوي</option>
+              <option value="Puck">Puck — صوت شبابي مرح (للدردشة)</option>
+              <option value="Kore">Kore — صوت أنثوي واضح</option>
+              <option value="Aoede">Aoede — صوت أنثوي هادئ</option>
+            </select>
+            <button class="btn ghost small" id="testVoiceBtn" type="button">تجربة الصوت</button>
+          </div>
         </div>
 
         <div class="form-group">
@@ -219,11 +207,48 @@
           </label>
         </div>
 
+        <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+
+        <div class="form-group">
+          <label>طريقة الاتصال</label>
+          <select id="connModeSelect" class="field full">
+            <option value="proxy">عبر Cloudflare Worker Proxy (مخفي — يشغّل Groq + Gemini)</option>
+            <option value="auto">ذكي تلقائي (Cloudflare ثم المباشر)</option>
+            <option value="direct">مباشر بمفتاح Gemini فقط (بدون Groq)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>رابط Cloudflare Worker Proxy</label>
+          <input type="text" id="proxyUrlInput" class="field full ltr" value="https://rover-ai.projecsahmed.workers.dev" />
+        </div>
+
+        <div class="form-group">
+          <label>مفتاح Gemini API الاحتياطي (اختياري — للصوت أو الاتصال المباشر)</label>
+          <input type="password" id="apiKeyInput" class="field full ltr" placeholder="AIzaSy..." />
+        </div>
+
+        <div class="form-group">
+          <label>موديل Gemini الاحتياطي</label>
+          <select id="modelSelect" class="field full ltr">
+            <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+            <option value="gemini-flash-latest">gemini-flash-latest</option>
+            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="chk-pill" style="width:100%;justify-content:flex-start;">
+            <input type="checkbox" id="groundingChk" />
+            <span>تفعيل بحث Google الحي (يستخدم Gemini — أبطأ ومحدود الكوتة)</span>
+          </label>
+        </div>
+
         <div id="testResultBox" class="hint hidden" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);"></div>
 
         <div class="modal-actions">
-          <button class="btn primary" id="saveSettingsBtn">حفظ</button>
-          <button class="btn ghost" id="testConnBtn" type="button">اختبار الاتصال الآن</button>
+          <button class="btn primary" id="saveSettingsBtn">حفظ الإعدادات</button>
+          <button class="btn ghost" id="testConnBtn" type="button">اختبار Groq + Gemini</button>
         </div>
       </div>
     </div>
@@ -231,6 +256,6 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="app.js?v=8.5"></script>
+  <script src="app.js?v=8.6"></script>
 </body>
 </html>
