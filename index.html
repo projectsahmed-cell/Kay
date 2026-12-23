@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION v9.0 HYBRID — Local DB + Live Target Lock + AI</title>
+  <title>ROVER VISION v9.1 SMART — Unified DB + Auto-Learning AI</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=9.0" />
+  <link rel="stylesheet" href="style.css?v=9.1" />
 </head>
 <body>
   <header class="topbar">
@@ -18,8 +18,8 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.0 HYBRID</small></h1>
-        <p class="brand-sub" id="dbBadgeText">جاري تحميل قاعدة البيانات والرؤية المحلية...</p>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.1 SMART</small></h1>
+        <p class="brand-sub" id="dbBadgeText">جاري قراءة قاعدة البيانات...</p>
       </div>
     </div>
 
@@ -36,7 +36,7 @@
   </header>
 
   <main class="container">
-    <!-- Camera, Live Bounding Boxes & Countdown Lock-On Panel -->
+    <!-- Camera, Live Bounding Boxes & Single Unified Scan Panel -->
     <section class="card">
       <div class="card-head">
         <div class="tabs">
@@ -78,28 +78,26 @@
         </div>
       </div>
 
-      <!-- Live Stage with Exact Bounding-Box Overlay Canvas -->
       <div class="viewport" id="viewport">
         <div class="empty-view" id="emptyView">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
             <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
             <circle cx="12" cy="13" r="3"/>
           </svg>
-          <h3>الرادار المحلي وقاعدة البيانات جاهزين</h3>
-          <p>وصّل <code class="ltr">192.168.5.1</code> أو افتح <strong>كاميرا الجهاز</strong>؛ هيعلم على أي عنصر ويعد تنازلي ويطلع نتيجته من الداتا بيز فوراً.</p>
+          <h3>النظام الذكي جاهز للعمل</h3>
+          <p>وصّل <code class="ltr">192.168.5.1</code> أو افتح <strong>كاميرا الجهاز</strong>؛ هيفحص من الداتا بيز الأول، ولو منتج جديد هيتعرف عليه بالـ AI ويحفظه تلقائياً.</p>
         </div>
 
         <div class="media-stage hidden" id="mediaStage">
           <img id="espImg" crossorigin="anonymous" alt="ESP32-CAM Frame" class="media hidden" />
           <video id="camVideo" autoplay muted playsinline class="media hidden"></video>
           <img id="photoImg" alt="Uploaded Photo" class="media hidden" />
-          <canvas id="overlayCanvas" class="overlay-canvas" title="اضغط على أي مربع لتحديد العنصر وفحصه"></canvas>
+          <canvas id="overlayCanvas" class="overlay-canvas" title="اضغط على أي مربع لاختيار العنصر"></canvas>
         </div>
 
-        <!-- Live Target Lock & Countdown HUD Banner -->
         <div class="lock-hud hidden" id="lockHud">
           <div class="lock-hud-top">
-            <span id="lockHudText">🎯 وجه الكاميرا نحو المنتج للتحديد التلقائي...</span>
+            <span id="lockHudText">🎯 وجّه الكاميرا نحو المنتج...</span>
             <span class="lock-hud-sec" id="lockHudSec"></span>
           </div>
           <div class="lock-bar-bg"><div class="lock-bar-fill" id="lockBarFill"></div></div>
@@ -107,23 +105,19 @@
 
         <div class="scan-loader hidden" id="scanLoader">
           <div class="spinner"></div>
-          <span id="loaderMsg">جاري الفحص الدقيق... (0ث)</span>
+          <span id="loaderMsg">جاري الفحص... (0ث)</span>
           <button class="btn danger small" id="cancelScanBtn" type="button">إلغاء</button>
         </div>
 
         <div class="alert-bar hidden" id="alertBar"></div>
       </div>
 
-      <!-- Footer Controls: Local DB Scan + Optional AI Deep Scan -->
+      <!-- Single Unified Smart Scan Button -->
       <div class="card-foot">
-        <div class="dual-btn-row">
-          <button class="btn db-scan-btn" id="dbScanBtn" disabled>
-            <span>⚡ فحص فوري من الداتا بيز (أوفلاين)</span>
-          </button>
-          <button class="btn ai-scan-btn" id="analyzeBtn" disabled>
-            <span>✨ تحديد الموديل بالـ AI</span>
-          </button>
-        </div>
+        <button class="btn analyze-btn" id="scanBtn" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>فحص</span>
+        </button>
 
         <div class="foot-opts">
           <label class="chk-pill" title="رسم مربعات التحديد والعد التنازلي التلقائي">
@@ -137,28 +131,27 @@
           </select>
         </div>
 
-        <!-- Direct Browse / Search in database.js -->
         <div class="db-quick-row">
           <select id="dbBrowserSelect" class="field" style="flex:1;">
-            <option value="">📂 استعراض مباشر من الداتا بيز المتخزنة...</option>
+            <option value="">📂 استعراض قاعدة البيانات المتخزنة...</option>
           </select>
         </div>
       </div>
     </section>
 
-    <!-- Instant Result Panel (Database + AI) -->
+    <!-- Instant Result Panel -->
     <section class="card result-card">
       <div class="card-head">
         <div>
           <h2>نتيجة الفحص والتفاصيل</h2>
-          <span class="sub">قاعدة البيانات المحلية • المواصفات • الأسعار في مصر</span>
+          <span class="sub">قاعدة البيانات المحلية أولاً • تعلّم تلقائي بالـ AI</span>
         </div>
         <button class="btn ghost small hidden" id="speakBtn">استماع بالمصري</button>
       </div>
 
       <div class="result-body" id="resultBody">
         <div class="result-empty">
-          <p>وجّه الكاميرا على أي جهاز (هيعلم عليه بمربع ويعد تنازلي <strong>2.0 ثانية</strong>) أو اختار منتج من الداتا بيز لعرض كل تفاصيله فوراً.</p>
+          <p>وجّه الكاميرا على أي عنصر واضغط <strong>فحص</strong> (أو انتظر العد التنازلي <strong>2.0ث</strong>) لعرض كامل تفاصيله وأسعاره في مصر.</p>
         </div>
       </div>
     </section>
@@ -170,7 +163,8 @@
       <div>
         <h2>السجل المحفوظ على الجهاز (<span id="logCount">0</span>)</h2>
       </div>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn ghost small" id="exportDbBtn">تصدير الداتا بيز</button>
         <button class="btn ghost small" id="exportCsvBtn">تصدير CSV</button>
         <button class="btn danger small" id="clearLogBtn">مسح السجل</button>
       </div>
@@ -181,7 +175,7 @@
           <tr>
             <th>اللقطة</th>
             <th>العنصر / الموديل</th>
-            <th>المصدر / التصنيف</th>
+            <th>المصدر</th>
             <th>متوسط السعر في مصر</th>
             <th>الوقت</th>
           </tr>
@@ -202,7 +196,7 @@
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label>محرك الـ AI الإضافي (عند الضغط على زر تحديد الموديل بالـ AI)</label>
+          <label>محرك الـ AI (يُستخدم تلقائياً فقط للعناصر غير المسجلة في الداتا بيز)</label>
           <select id="engineSelect" class="field full">
             <option value="groq">⚡ Groq Vision — Llama 4 Scout (الأسرع)</option>
             <option value="auto">🔄 مزدوج تلقائي (Groq + Gemini)</option>
@@ -289,10 +283,9 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <!-- Local Database + Lightweight Offline Object Detector -->
-  <script src="database.js"></script>
+  <script src="database.js?v=9.1"></script>
   <script src="vendor/tf.min.js"></script>
   <script src="vendor/coco-ssd.min.js"></script>
-  <script src="app.js?v=9.0"></script>
+  <script src="app.js?v=9.1"></script>
 </body>
 </html>

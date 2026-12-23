@@ -376,3 +376,9 @@ OBJECT_DATABASE["keys"] = {
   physical_places_egypt: ["محلات نسخ المفاتيح والأقفال", "أمازون مصر (ميداليات وأجهزة تتبع)"],
   search_query: "keychain smart key finder tracker"
 };
+
+// === ROVER_AUTO_DB_EXPORT ===
+window.__ROVER_DB_EXPORTS__ = window.__ROVER_DB_EXPORTS__ || {};
+try { if (typeof ELECTRONIC_CLASSES !== 'undefined' && typeof ELECTRONIC_CLASSES !== 'function') window.__ROVER_DB_EXPORTS__['ELECTRONIC_CLASSES'] = ELECTRONIC_CLASSES; } catch(e) {}
+try { if (typeof OBSTACLE_CLASSES !== 'undefined' && typeof OBSTACLE_CLASSES !== 'function') window.__ROVER_DB_EXPORTS__['OBSTACLE_CLASSES'] = OBSTACLE_CLASSES; } catch(e) {}
+try { if (typeof OBJECT_DATABASE !== 'undefined' && typeof OBJECT_DATABASE !== 'function') window.__ROVER_DB_EXPORTS__['OBJECT_DATABASE'] = OBJECT_DATABASE; } catch(e) {}

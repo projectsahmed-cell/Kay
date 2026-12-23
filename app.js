@@ -1,20 +1,20 @@
 // ================================================================
-// ROVER VISION v9.0 HYBRID — Local database.js First + Live Bounding Box
-// Countdown Lock-On + Tap-to-Select + Optional Groq/Gemini Deep AI
+// ROVER VISION v9.1 SMART — Unified Scan: Local DB First -> Auto AI -> Auto-Save
 // ================================================================
 
 const DEFAULT_PROXY = 'https://rover-ai.projecsahmed.workers.dev';
-const HISTORY_STORAGE_KEY = 'rover_hybrid_history_v1';
-const LOCK_DURATION_MS = 2000; // 2.0s countdown lock-on before auto-result
+const HISTORY_STORAGE_KEY = 'rover_smart_history_v1';
+const LEARNED_DB_KEY = 'rover_learned_db_v1';
+const LOCK_DURATION_MS = 2000;
 
 if (localStorage.getItem('rover_gemini_model') === 'gemini-2.5-flash') {
   localStorage.setItem('rover_gemini_model', 'gemini-flash-lite-latest');
 }
 
 const COCO_AR_MAP = {
-  'cell phone': { ar: 'هاتف ذكي / موبايل', type: 'product', keys: ['phone', 'mobile', 'smartphone', 'samsung', 'iphone', 'xiaomi', 'oppo', 'realme', 'موبايل', 'هاتف', 'تليفون'] },
+  'cell phone': { ar: 'هاتف ذكي / موبايل', type: 'product', keys: ['cell phone', 'phone', 'mobile', 'smartphone', 'samsung', 'iphone', 'xiaomi', 'oppo', 'realme', 'موبايل', 'هاتف', 'تليفون'] },
   'laptop': { ar: 'لابتوب / حاسب محمول', type: 'product', keys: ['laptop', 'notebook', 'macbook', 'dell', 'hp', 'lenovo', 'asus', 'لاب', 'لابتوب'] },
-  'tv': { ar: 'شاشة / تلفزيون / تابلت', type: 'product', keys: ['tv', 'monitor', 'screen', 'tablet', 'ipad', 'شاشة', 'تابلت'] },
+  'tv': { ar: 'شاشة / تلفزيون / تابلت', type: 'product', keys: ['tv', 'monitor', 'screen', 'tablet', 'ipad', 'شاشة', 'تابلت', 'تلفزيون'] },
   'keyboard': { ar: 'لوحة مفاتيح (كيبورد)', type: 'product', keys: ['keyboard', 'كيبورد', 'لوحة مفاتيح'] },
   'mouse': { ar: 'ماوس كمبيوتر', type: 'product', keys: ['mouse', 'ماوس', 'فأرة'] },
   'remote': { ar: 'ريموت كنترول / وحدة تحكم', type: 'everyday', keys: ['remote', 'controller', 'ريموت'] },
@@ -24,12 +24,16 @@ const COCO_AR_MAP = {
   'clock': { ar: 'ساعة', type: 'everyday', keys: ['clock', 'watch', 'ساعة'] },
   'backpack': { ar: 'حقيبة ظهر / شنطة', type: 'everyday', keys: ['backpack', 'bag', 'شنطة', 'حقيبة'] },
   'handbag': { ar: 'حقيبة يد', type: 'everyday', keys: ['handbag', 'bag', 'حقيبة'] },
+  'chair': { ar: 'كرسي', type: 'everyday', keys: ['chair', 'كرسي'] },
   'person': { ar: 'شخص / عنصر بشري', type: 'human', keys: ['person', 'human', 'شخص', 'إنسان'] }
 };
 
 const state = {
+  baseDbItems: [],
+  learnedItems: [],
   dbItems: [],
   detectorModel: null,
+  detectorStatus: 'loading', // 'loading' | 'ready' | 'fallback'
   detectTimer: null,
   hudTimer: null,
   isDetecting: false,
@@ -100,8 +104,7 @@ const els = {
   cancelScanBtn: document.getElementById('cancelScanBtn'),
   alertBar: document.getElementById('alertBar'),
 
-  dbScanBtn: document.getElementById('dbScanBtn'),
-  analyzeBtn: document.getElementById('analyzeBtn'),
+  scanBtn: document.getElementById('scanBtn'),
   autoBoxChk: document.getElementById('autoBoxChk'),
   personaSelect: document.getElementById('personaSelect'),
   dbBrowserSelect: document.getElementById('dbBrowserSelect'),
@@ -110,6 +113,7 @@ const els = {
   resultBody: document.getElementById('resultBody'),
   logCount: document.getElementById('logCount'),
   logBody: document.getElementById('logBody'),
+  exportDbBtn: document.getElementById('exportDbBtn'),
   exportCsvBtn: document.getElementById('exportCsvBtn'),
   clearLogBtn: document.getElementById('clearLogBtn'),
 
@@ -132,101 +136,213 @@ const els = {
 };
 
 // ================================================================
-// 1. Load & Index Local database.js (Instant Offline Brain)
+// 1. Deep Parser for database.js + Auto-Learned Local Storage DB
 // ================================================================
-function normalizeDbEntry(raw, idx = 0) {
-  if (!raw || typeof raw !== 'object') return null;
-  const arName = raw.ar_name || raw.name_ar || raw.title_ar || raw.name || raw.title || `عنصر #${idx + 1}`;
-  const enName = raw.en_name || raw.name_en || raw.model || raw.englishName || raw.id || arName;
-  const cat = raw.category || raw.category_ar || raw.type_ar || raw.cocoClass || 'منتج مسجل';
-  const cocoClass = (raw.cocoClass || raw.coco_class || raw.class || '').toLowerCase();
+const ENTRY_SIGNALS = [
+  'ar_name', 'name_ar', 'title_ar', 'name', 'title', 'ar',
+  'en_name', 'name_en', 'model', 'english',
+  'price_new_egp', 'price_egp', 'price', 'priceRange', 'price_range', 'egp',
+  'specs', 'specifications', 'description', 'description_ar', 'desc', 'summary', 'pros', 'voice_eg', 'voice'
+];
 
-  let specs = raw.specs;
-  if (Array.isArray(specs)) {
-    const obj = {};
-    specs.forEach((s, i) => { obj[`مواصفة ${i + 1}`] = String(s); });
-    specs = obj;
-  } else if (!specs || typeof specs !== 'object') {
-    specs = { 'الموديل': enName, 'التصنيف': cat };
+function isProductEntry(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  return ENTRY_SIGNALS.some((k) => obj[k] !== undefined && obj[k] !== null && obj[k] !== '');
+}
+
+function normalizeSpecs(rawSpecs, fallbackModel, fallbackCat) {
+  const out = {};
+  if (Array.isArray(rawSpecs)) {
+    rawSpecs.forEach((s, i) => {
+      if (s && typeof s === 'object') {
+        const k = s.label || s.key || s.name || `مواصفة ${i + 1}`;
+        const v = s.value || s.val || s.text || JSON.stringify(s);
+        out[String(k)] = String(v);
+      } else if (s) {
+        out[`مواصفة ${i + 1}`] = String(s);
+      }
+    });
+  } else if (rawSpecs && typeof rawSpecs === 'object') {
+    Object.entries(rawSpecs).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        out[String(k)] = typeof v === 'object' ? JSON.stringify(v) : String(v);
+      }
+    });
   }
+  if (!Object.keys(out).length) {
+    out['الموديل'] = fallbackModel;
+    out['التصنيف'] = fallbackCat;
+  }
+  return out;
+}
+
+function normalizeStringArray(val) {
+  if (Array.isArray(val)) {
+    return val.map((x) => (typeof x === 'string' ? x : (x?.name || x?.title || x?.text || ''))).filter(Boolean);
+  }
+  if (typeof val === 'string' && val.trim()) return [val.trim()];
+  return [];
+}
+
+function normalizeDbEntry(raw, parentKey = '', idx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const arName = raw.ar_name || raw.name_ar || raw.title_ar || raw.ar || raw.name || raw.title || parentKey || `عنصر #${idx + 1}`;
+  const enName = raw.en_name || raw.name_en || raw.en || raw.model || raw.english || raw.englishName || raw.id || parentKey || arName;
+  const cat = raw.category || raw.category_ar || raw.cat || raw.type_ar || (COCO_AR_MAP[parentKey]?.ar) || 'منتج مسجل';
+  const cocoClass = String(raw.cocoClass || raw.coco_class || raw.coco || raw.class || parentKey || '').toLowerCase();
+
+  const priceNew = raw.price_new_egp || raw.price_egp || raw.price_new || raw.new_price || raw.priceRange || raw.price_range || raw.price || raw.egp || 'راجع المتاجر بالأسفل';
+  const priceUsed = raw.price_used_egp || raw.used_price || raw.price_used || '—';
+
+  const desc = raw.description_ar || raw.description || raw.desc || raw.summary || raw.overview || raw.info || `بيانات ${arName} مسترجعة مباشرة من قاعدة البيانات المحلية.`;
+  const voice = raw.voice_eg || raw.voice || raw.speech || raw.egyptian_summary || raw.audio_text || desc;
+
+  const keywords = [
+    ...normalizeStringArray(raw.keywords),
+    ...normalizeStringArray(raw.tags),
+    ...normalizeStringArray(raw.aliases),
+    cocoClass, parentKey, String(arName), String(enName), String(cat)
+  ].map((s) => s.toLowerCase()).filter(Boolean);
 
   return {
-    id: raw.id || `db_${idx}`,
+    id: raw.id || `db_${idx}_${String(enName).slice(0, 16)}`,
     cocoClass,
+    keywords,
     type: raw.type || (cocoClass === 'person' ? 'human' : 'product'),
     en_name: String(enName),
     ar_name: String(arName),
     category: String(cat),
-    confidence: raw.confidence || 96,
-    description_ar: raw.description_ar || raw.description || raw.summary || `بيانات ${arName} مسترجعة مباشرة من قاعدة البيانات المحلية.`,
-    voice_eg: raw.voice_eg || raw.voice || raw.description_ar || raw.summary || `ده ${arName}، متسجل عندنا في قاعدة البيانات المحلية.`,
-    price_new_egp: raw.price_new_egp || raw.price_egp || raw.price || 'راجع المتاجر بالأسفل',
-    price_used_egp: raw.price_used_egp || raw.used_price || '—',
-    specs,
-    pros: Array.isArray(raw.pros) ? raw.pros : [],
-    cons: Array.isArray(raw.cons) ? raw.cons : [],
-    places_egypt: Array.isArray(raw.places_egypt) ? raw.places_egypt : (Array.isArray(raw.places) ? raw.places : []),
-    tip_eg: raw.tip_eg || raw.tip || '',
-    search_query: raw.search_query || enName,
-    _fromDb: true
+    confidence: Number(raw.confidence) || 96,
+    description_ar: String(desc),
+    voice_eg: String(voice),
+    price_new_egp: typeof priceNew === 'object' ? (priceNew.new || priceNew.egp || JSON.stringify(priceNew)) : String(priceNew),
+    price_used_egp: String(priceUsed),
+    specs: normalizeSpecs(raw.specs || raw.specifications || raw.details || raw.tech_specs, String(enName), String(cat)),
+    pros: normalizeStringArray(raw.pros || raw.advantages || raw.features || raw.strengths),
+    cons: normalizeStringArray(raw.cons || raw.disadvantages || raw.drawbacks || raw.notes),
+    places_egypt: normalizeStringArray(raw.places_egypt || raw.places || raw.stores || raw.shops || raw.where_to_buy),
+    tip_eg: String(raw.tip_eg || raw.tip || raw.advice || raw.buying_tip || ''),
+    search_query: String(raw.search_query || enName),
+    fingerprint: Array.isArray(raw.fingerprint) ? raw.fingerprint : null,
+    snapshot: raw.snapshot || null,
+    _fromDb: true,
+    _learned: Boolean(raw._learned)
   };
 }
 
-function initLocalDatabase() {
-  let rawSource = null;
-  try {
-    if (typeof ROVER_DB !== 'undefined') rawSource = ROVER_DB;
-    else if (typeof PRODUCT_DATABASE !== 'undefined') rawSource = PRODUCT_DATABASE;
-    else if (typeof PRODUCTS_DB !== 'undefined') rawSource = PRODUCTS_DB;
-    else if (typeof DATABASE !== 'undefined') rawSource = DATABASE;
-    else if (typeof DEVICES_DB !== 'undefined') rawSource = DEVICES_DB;
-    else if (typeof ITEMS_DB !== 'undefined') rawSource = ITEMS_DB;
-    else if (typeof CATALOG !== 'undefined') rawSource = CATALOG;
-  } catch {}
-
-  if (!rawSource) {
-    for (const k of Object.keys(window)) {
-      const val = window[k];
-      if (Array.isArray(val) && val.length > 0 && val[0] && (val[0].ar_name || val[0].name || val[0].specs)) {
-        rawSource = val;
-        break;
+function walkAndCollectDb(node, parentKey, outList, depth = 0) {
+  if (!node || depth > 5) return;
+  if (Array.isArray(node)) {
+    node.forEach((el, i) => {
+      if (isProductEntry(el)) {
+        const norm = normalizeDbEntry(el, parentKey, outList.length + i);
+        if (norm) outList.push(norm);
+      } else if (el && typeof el === 'object') {
+        walkAndCollectDb(el, parentKey, outList, depth + 1);
       }
-      if (val && typeof val === 'object' && !Array.isArray(val) && (k.includes('DB') || k.includes('DATA'))) {
-        rawSource = val;
-        break;
+    });
+    return;
+  }
+  if (typeof node === 'object') {
+    // Check if object has sub-collections like models/variants/items/products
+    const subKeys = ['models', 'variants', 'items', 'products', 'devices', 'list'];
+    let collectedSub = false;
+    for (const sk of subKeys) {
+      if (Array.isArray(node[sk]) && node[sk].length > 0 && typeof node[sk][0] === 'object') {
+        walkAndCollectDb(node[sk], node.cocoClass || parentKey, outList, depth + 1);
+        collectedSub = true;
       }
     }
-  }
 
-  const list = [];
-  if (Array.isArray(rawSource)) {
-    rawSource.forEach((item, i) => {
-      const norm = normalizeDbEntry(item, i);
-      if (norm) list.push(norm);
-    });
-  } else if (rawSource && typeof rawSource === 'object') {
-    Object.entries(rawSource).forEach(([groupKey, groupVal]) => {
-      if (Array.isArray(groupVal)) {
-        groupVal.forEach((item, i) => {
-          const norm = normalizeDbEntry({ cocoClass: groupKey, ...item }, list.length + i);
-          if (norm) list.push(norm);
-        });
-      } else if (groupVal && typeof groupVal === 'object') {
-        const norm = normalizeDbEntry({ id: groupKey, ...groupVal }, list.length);
-        if (norm) list.push(norm);
-      }
-    });
-  }
+    if (isProductEntry(node)) {
+      const norm = normalizeDbEntry(node, parentKey, outList.length);
+      if (norm) outList.push(norm);
+      return;
+    }
 
-  state.dbItems = list;
+    if (!collectedSub) {
+      Object.entries(node).forEach(([k, v]) => {
+        if (v && typeof v === 'object') {
+          walkAndCollectDb(v, k, outList, depth + 1);
+        }
+      });
+    }
+  }
+}
+
+function initLocalDatabase() {
+  const collected = [];
+  const rawExports = window.__ROVER_DB_EXPORTS__ || {};
+
+  // 1. Walk everything exported from database.js
+  Object.entries(rawExports).forEach(([varName, val]) => {
+    walkAndCollectDb(val, '', collected, 0);
+  });
+
+  // 2. Deduplicate by normalized name
+  const seen = new Set();
+  state.baseDbItems = collected.filter((it) => {
+    const key = `${it.ar_name}|${it.en_name}`.toLowerCase().trim();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // 3. Load Auto-Learned items saved from previous AI scans
+  try {
+    const saved = JSON.parse(localStorage.getItem(LEARNED_DB_KEY) || '[]');
+    state.learnedItems = Array.isArray(saved) ? saved : [];
+  } catch { state.learnedItems = []; }
+
+  rebuildCombinedDb();
+}
+
+function rebuildCombinedDb() {
+  // Learned exact items first so they match before generic category entries
+  const merged = [...state.learnedItems, ...state.baseDbItems];
+  state.dbItems = merged;
   populateDbBrowser();
   updateTopBadge();
 }
 
+function saveLearnedItemToDb(item, fingerprint, snapshotUrl, cocoClass = '') {
+  if (!item || item.type === 'unknown') return;
+  const entry = {
+    ...item,
+    id: `learned_${Date.now()}`,
+    cocoClass: (cocoClass || item.cocoClass || '').toLowerCase(),
+    keywords: [item.ar_name, item.en_name, item.category, cocoClass].filter(Boolean).map((s) => String(s).toLowerCase()),
+    fingerprint: fingerprint || null,
+    snapshot: snapshotUrl || null,
+    _fromDb: true,
+    _learned: true
+  };
+
+  // Replace if same model already learned
+  const existIdx = state.learnedItems.findIndex(
+    (x) => x.en_name.toLowerCase() === entry.en_name.toLowerCase() || x.ar_name === entry.ar_name
+  );
+  if (existIdx !== -1) state.learnedItems[existIdx] = entry;
+  else state.learnedItems.unshift(entry);
+
+  state.learnedItems = state.learnedItems.slice(0, 60);
+  try {
+    localStorage.setItem(LEARNED_DB_KEY, JSON.stringify(state.learnedItems));
+  } catch {
+    // Strip snapshots from oldest items if storage is full
+    state.learnedItems.forEach((it, idx) => { if (idx > 15) it.snapshot = null; });
+    try { localStorage.setItem(LEARNED_DB_KEY, JSON.stringify(state.learnedItems)); } catch {}
+  }
+  rebuildCombinedDb();
+}
+
 function populateDbBrowser() {
   if (!els.dbBrowserSelect) return;
-  els.dbBrowserSelect.innerHTML = `<option value="">📂 استعراض مباشر من الداتا بيز (${state.dbItems.length} عنصر متخزن)...</option>` +
-    state.dbItems.map((it, idx) => `<option value="${idx}">${it.ar_name} — ${it.price_new_egp}</option>`).join('');
+  els.dbBrowserSelect.innerHTML = `<option value="">📂 استعراض قاعدة البيانات (${state.dbItems.length} عنصر متخزن)...</option>` +
+    state.dbItems.map((it, idx) => {
+      const badge = it._learned ? '🆕 ' : '📦 ';
+      return `<option value="${idx}">${badge}${it.ar_name} — ${it.price_new_egp}</option>`;
+    }).join('');
 }
 
 els.dbBrowserSelect?.addEventListener('change', () => {
@@ -235,75 +351,216 @@ els.dbBrowserSelect?.addEventListener('change', () => {
   const item = state.dbItems[Number(val)];
   if (!item) return;
   const media = getActiveMedia();
-  const snap = media ? safeCaptureJpeg(media, 240, 0.7) : 'icon.svg';
-  presentItemsBundle([item], snap, 'قاعدة البيانات المحلية (database.js)');
+  const snap = item.snapshot || (media ? safeCaptureJpeg(media, 240, 0.7) : 'icon.svg');
+  presentItemsBundle([item], snap, item._learned ? '📂 الداتا بيز (متعلم بالـ AI)' : '📂 قاعدة البيانات المحلية');
   els.dbBrowserSelect.value = '';
 });
 
-function findDbMatchesForClass(cocoClass, score = 0.85) {
-  const cls = (cocoClass || '').toLowerCase().trim();
-  const meta = COCO_AR_MAP[cls] || { ar: cls || 'عنصر مكتشف', type: 'product', keys: [cls] };
-
-  // 1. Direct cocoClass match in database.js
-  let matches = state.dbItems.filter((it) => it.cocoClass && it.cocoClass.includes(cls));
-
-  // 2. Keyword match across ar_name, en_name, category
-  if (!matches.length) {
-    matches = state.dbItems.filter((it) => {
-      const hay = `${it.ar_name} ${it.en_name} ${it.category} ${it.id}`.toLowerCase();
-      return meta.keys.some((kw) => kw && hay.includes(kw.toLowerCase()));
-    });
-  }
-
-  if (matches.length > 0) {
-    return matches.slice(0, 5).map((m) => ({
-      ...m,
-      confidence: Math.round(score * 100),
-      _fromDb: true
-    }));
-  }
-
-  // Fallback structured item if this specific object isn't listed yet in database.js
-  return [{
-    type: meta.type,
-    en_name: cocoClass ? cocoClass.toUpperCase() : 'Detected Object',
-    ar_name: meta.ar,
-    category: 'رصد محلي بالكاميرا',
-    confidence: Math.round(score * 100),
-    description_ar: `تم رصد ${meta.ar} مباشرة بواسطة نموذج الرؤية المحلي بدون إنترنت. اضغط "تحديد الموديل بالـ AI" لو حابب تعرف الماركة والموديل الدقيق.`,
-    voice_eg: `تم رصد ${meta.ar} قدام الكاميرا بنجاح.`,
-    price_new_egp: 'غير مسجل بعد — اضغط تحديد بالـ AI',
-    price_used_egp: '—',
-    specs: { 'الحالة': 'تم الرصد محلياً بالكاميرا', 'دقة الرصد': `${Math.round(score * 100)}%` },
-    pros: ['رصد فوري أوفلاين بدون استهلاك كوتة'],
-    cons: [],
-    places_egypt: [],
-    tip_eg: 'تقدر تضغط زر "تحديد الموديل بالـ AI" لمعرفة الموديل والسعر الدقيق وحفظه.',
-    search_query: cocoClass || meta.ar,
-    _fromDb: true
-  }];
-}
-
 function updateTopBadge() {
-  const detReady = Boolean(state.detectorModel);
-  els.dbBadgeText.textContent = `الداتا بيز: ${state.dbItems.length} عنصر • التتبع الحي: ${detReady ? 'نشط (أوفلاين)' : 'جاري التحميل...'}`;
+  const trackTxt = state.detectorStatus === 'ready'
+    ? 'التتبع الحي: نشط'
+    : (state.detectorStatus === 'loading' ? 'التتبع الحي: جاري التحميل...' : 'التتبع الحي: فحص مباشر');
+  els.dbBadgeText.textContent = `الداتا بيز: ${state.dbItems.length} عنصر (${state.learnedItems.length} متعلّم) • ${trackTxt}`;
 }
 
 async function initLocalVisionModel() {
   if (typeof cocoSsd === 'undefined') {
+    state.detectorStatus = 'fallback';
     updateTopBadge();
     return;
   }
   try {
-    state.detectorModel = await cocoSsd.load({ modelUrl: './vendor/model/model.json' });
-  } catch {
-    try { state.detectorModel = await cocoSsd.load(); } catch {}
+    if (typeof tf !== 'undefined') {
+      try { await tf.ready(); } catch {
+        try { await tf.setBackend('cpu'); await tf.ready(); } catch {}
+      }
+    }
+    try {
+      state.detectorModel = await cocoSsd.load({ modelUrl: './vendor/model/model.json' });
+    } catch {
+      state.detectorModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+    }
+    state.detectorStatus = 'ready';
+  } catch (err) {
+    console.warn('Local detector fallback:', err);
+    state.detectorStatus = 'fallback';
   }
   updateTopBadge();
 }
 
 // ================================================================
-// 2. Live Bounding Box Overlay + 2.0s Target Lock-On Countdown
+// 2. Visual Fingerprint (Instant Recognition of Learned Items)
+// ================================================================
+function computeVisualFingerprint(el, bbox = null) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    const g = c.getContext('2d');
+    const w = el.videoWidth || el.naturalWidth;
+    const h = el.videoHeight || el.naturalHeight;
+    if (!w || !h) return null;
+    if (bbox && bbox.length === 4) {
+      g.drawImage(el, Math.max(0, bbox[0]), Math.max(0, bbox[1]), Math.max(10, bbox[2]), Math.max(10, bbox[3]), 0, 0, 16, 16);
+    } else {
+      g.drawImage(el, 0, 0, 16, 16);
+    }
+    const d = g.getImageData(0, 0, 16, 16).data;
+    const fp = [];
+    for (let i = 0; i < d.length; i += 4) {
+      // Compact 16x16 RGB (quantized to reduce noise)
+      fp.push(Math.round(d[i] / 4), Math.round(d[i + 1] / 4), Math.round(d[i + 2] / 4));
+    }
+    return fp;
+  } catch { return null; }
+}
+
+function fingerprintDistance(fpA, fpB) {
+  if (!Array.isArray(fpA) || !Array.isArray(fpB) || fpA.length !== fpB.length) return 999;
+  let sum = 0;
+  for (let i = 0; i < fpA.length; i++) sum += Math.abs(fpA[i] - fpB[i]);
+  return (sum / fpA.length) * 4; // back to 0..255 RGB scale
+}
+
+function findLearnedByFingerprint(fp) {
+  if (!fp || !state.learnedItems.length) return null;
+  let best = null;
+  let bestDist = 999;
+  for (const item of state.learnedItems) {
+    if (!item.fingerprint) continue;
+    const dist = fingerprintDistance(fp, item.fingerprint);
+    if (dist < bestDist) { bestDist = dist; best = item; }
+  }
+  return bestDist < 20 ? best : null; // Strong visual match!
+}
+
+function findDbMatchesForClass(cocoClass, score = 0.85) {
+  const cls = (cocoClass || '').toLowerCase().trim();
+  if (!cls) return [];
+  const meta = COCO_AR_MAP[cls] || { ar: cls, type: 'product', keys: [cls] };
+
+  // 1. Exact cocoClass match in database.js
+  let matches = state.dbItems.filter((it) => it.cocoClass && (it.cocoClass === cls || it.cocoClass.includes(cls)));
+
+  // 2. Keyword match across database.js
+  if (!matches.length) {
+    matches = state.dbItems.filter((it) => {
+      const hay = `${it.ar_name} ${it.en_name} ${it.category} ${(it.keywords || []).join(' ')}`.toLowerCase();
+      return meta.keys.some((kw) => kw && hay.includes(kw.toLowerCase()));
+    });
+  }
+
+  return matches.slice(0, 6).map((m) => ({
+    ...m,
+    confidence: Math.round(score * 100),
+    _fromDb: true
+  }));
+}
+
+// ================================================================
+// 3. UNIFIED SMART SCAN: Local DB First -> AI Only If Unknown -> Auto-Save
+// ================================================================
+async function runUnifiedSmartScan(forceAI = false) {
+  const media = getActiveMedia();
+  if (!media) return toast('وصّل الكاميرا أو اختار صورة الأول');
+  if (state.isAnalyzing) return;
+
+  const activePred = state.predictions[state.selectedBoxIdx] || state.predictions[0] || null;
+  const snap = safeCaptureJpeg(media, 240, 0.7);
+  const fp = computeVisualFingerprint(media, activePred?.bbox || null);
+  const fullFp = computeVisualFingerprint(media, null);
+
+  if (!forceAI) {
+    // STEP 1: Check Visual Fingerprint against Learned Local DB (Exact Model Match!)
+    const exactLearned = findLearnedByFingerprint(fp) || findLearnedByFingerprint(fullFp);
+    if (exactLearned) {
+      presentItemsBundle([exactLearned], snap, '📂 قاعدة البيانات (متطابق بالصورة)');
+      toast(`تم التعرف فوراً من الداتا بيز: ${exactLearned.ar_name}`);
+      return;
+    }
+
+    // STEP 2: Run Local Object Detection if no active prediction yet
+    let pred = activePred;
+    if (!pred && state.detectorModel) {
+      try {
+        const preds = await state.detectorModel.detect(media, 5, 0.42);
+        if (preds?.length) {
+          state.predictions = preds;
+          state.selectedBoxIdx = 0;
+          pred = preds[0];
+          renderHudAndCountdown();
+        }
+      } catch {}
+    }
+
+    // STEP 3: Lookup detected object inside database.js
+    if (pred) {
+      const dbMatches = findDbMatchesForClass(pred.class, pred.score);
+      if (dbMatches.length > 0) {
+        presentItemsBundle(dbMatches, snap, '📂 قاعدة البيانات المحلية');
+        toast(`تم استرجاع النتيجة من الداتا بيز (${dbMatches[0].ar_name})`);
+        return;
+      }
+    }
+  }
+
+  // STEP 4: Not found in Local DB (or user explicitly requested exact model refinement) -> Call AI & Auto-Save!
+  const dataUrl = safeCaptureJpeg(media, 768, 0.82);
+  if (!dataUrl.startsWith('data:image')) {
+    showAlert('خطأ قراءة الصورة (CORS) — افتح الموقع على localhost أو استخدم رفع/تصوير');
+    return;
+  }
+
+  state.isAnalyzing = true;
+  state.activeAbort = new AbortController();
+  els.scanBtn.disabled = true;
+  els.scanLoader.classList.remove('hidden');
+  hideAlert();
+
+  const startMs = Date.now();
+  els.loaderMsg.textContent = forceAI
+    ? 'جاري تحديد الموديل الدقيق وحفظه في الداتا بيز... (0ث)'
+    : 'غير مسجل بالداتا بيز — جاري التعرف بالـ AI وحفظه... (0ث)';
+
+  clearInterval(state.loaderTick);
+  state.loaderTick = setInterval(() => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    els.loaderMsg.textContent = `جاري التعرف بالـ AI وحفظه في الداتا بيز... (${sec}ث)`;
+  }, 500);
+
+  try {
+    const bundle = await callDualVision(dataUrl, state.activeAbort.signal);
+    const provTag = bundle.provider === 'groq' ? '⚡ AI (حُفظ بالداتا بيز)' : '✨ AI (حُفظ بالداتا بيز)';
+
+    // Auto-save learned product(s) into Local DB with visual fingerprint!
+    const primary = bundle.items?.[0];
+    if (primary && primary.type !== 'unknown') {
+      saveLearnedItemToDb(primary, fullFp || fp, snap, activePred?.class || '');
+      toast(`تم التعرف على "${primary.ar_name}" وإضافته تلقائياً للداتا بيز!`);
+    }
+
+    presentItemsBundle(bundle.items, snap, provTag);
+
+    if (window.innerWidth <= 920) {
+      document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  } catch (err) {
+    if (err.message === 'CANCELLED') toast('تم إلغاء الفحص');
+    else showAlert(`العنصر غير مسجل بالداتا بيز، وتعذر الاتصال بالـ AI: ${err.message}`);
+  } finally {
+    clearInterval(state.loaderTick);
+    state.isAnalyzing = false;
+    state.activeAbort = null;
+    els.scanBtn.disabled = false;
+    els.scanLoader.classList.add('hidden');
+  }
+}
+
+els.scanBtn.addEventListener('click', () => runUnifiedSmartScan(false));
+els.cancelScanBtn.addEventListener('click', () => { if (state.activeAbort) state.activeAbort.abort(); });
+window.refineWithAiAndSave = () => runUnifiedSmartScan(true);
+
+// ================================================================
+// 4. Live Bounding Box Overlay + 2.0s Target Lock-On Countdown
 // ================================================================
 function startLiveTrackingLoops() {
   stopLiveTrackingLoops();
@@ -312,9 +569,7 @@ function startLiveTrackingLoops() {
   state.lockCompleted = false;
   state.predictions = [];
 
-  // Throttled detection every 550ms -> super smooth on Android, zero overheating!
   state.detectTimer = setInterval(runSingleBoxDetection, 550);
-  // Smooth 100ms HUD & countdown renderer
   state.hudTimer = setInterval(renderHudAndCountdown, 100);
 }
 
@@ -340,14 +595,11 @@ async function runSingleBoxDetection() {
     const preds = await state.detectorModel.detect(media, 5, 0.45);
     state.predictions = preds || [];
     if (state.selectedBoxIdx >= state.predictions.length) state.selectedBoxIdx = 0;
-  } catch {
-    // Ignore transient frame read error
-  } finally {
+  } catch {} finally {
     state.isDetecting = false;
   }
 }
 
-// Tap directly on any bounding box on the camera to lock onto that specific item!
 els.overlayCanvas.addEventListener('click', (e) => {
   if (!state.predictions.length) return;
   const media = getActiveMedia();
@@ -389,7 +641,6 @@ function renderHudAndCountdown() {
     canvas.height = dispH;
   }
   ctx.clearRect(0, 0, dispW, dispH);
-
   els.lockHud.classList.remove('hidden');
 
   if (!state.predictions.length) {
@@ -397,7 +648,7 @@ function renderHudAndCountdown() {
     state.lockStartMs = 0;
     state.lockCompleted = false;
     els.lockHud.className = 'lock-hud';
-    els.lockHudText.textContent = '🎯 وجّه الكاميرا على الجهاز (سيظهر مربع التحديد والعد التنازلي)...';
+    els.lockHudText.textContent = '🎯 وجّه الكاميرا على العنصر (مربع التحديد + عد تنازلي)...';
     els.lockHudSec.textContent = '';
     els.lockBarFill.style.width = '0%';
     return;
@@ -420,7 +671,6 @@ function renderHudAndCountdown() {
   const remSec = Math.max(0, (LOCK_DURATION_MS - elapsed) / 1000).toFixed(1);
   const arLabel = COCO_AR_MAP[target.class]?.ar || target.class;
 
-  // Draw all bounding boxes
   state.predictions.forEach((p, idx) => {
     const [bx, by, bw, bh] = p.bbox;
     const x = bx * sx, y = by * sy, w = bw * sx, h = bh * sy;
@@ -431,7 +681,6 @@ function renderHudAndCountdown() {
     ctx.lineWidth = isSel ? 3 : 1.5;
     ctx.strokeRect(x, y, w, h);
 
-    // Corner brackets for active target
     if (isSel) {
       const cLen = Math.min(18, w * 0.25, h * 0.25);
       ctx.lineWidth = 4;
@@ -443,7 +692,6 @@ function renderHudAndCountdown() {
       ctx.stroke();
     }
 
-    // Label pill
     const lbl = `${COCO_AR_MAP[p.class]?.ar || p.class} (${Math.round(p.score * 100)}%)`;
     ctx.font = 'bold 12px Tahoma, Arial, sans-serif';
     const tw = ctx.measureText(lbl).width + 12;
@@ -454,21 +702,17 @@ function renderHudAndCountdown() {
     ctx.fillText(lbl, x + 6, ly - 6);
   });
 
-  // Update Countdown Banner & Trigger Auto-Lookup when countdown reaches 0!
   els.lockBarFill.style.width = `${pct}%`;
   if (!state.lockCompleted && elapsed < LOCK_DURATION_MS) {
     els.lockHud.className = 'lock-hud locking';
-    els.lockHudText.textContent = `🎯 جاري تثبيت وفحص: ${arLabel}`;
+    els.lockHudText.textContent = `🎯 جاري فحص: ${arLabel}`;
     els.lockHudSec.textContent = `فاضل ${remSec}ث`;
   } else if (!state.lockCompleted && elapsed >= LOCK_DURATION_MS) {
     state.lockCompleted = true;
     els.lockHud.className = 'lock-hud locked';
-    els.lockHudText.textContent = `✅ تم الفحص من الداتا بيز: ${arLabel}`;
+    els.lockHudText.textContent = `✅ اكتمل الفحص: ${arLabel}`;
     els.lockHudSec.textContent = '0.0ث';
-
-    const items = findDbMatchesForClass(target.class, target.score);
-    const snap = safeCaptureJpeg(media, 240, 0.7);
-    presentItemsBundle(items, snap, 'قاعدة البيانات المحلية (database.js)');
+    runUnifiedSmartScan(false);
   }
 }
 
@@ -478,7 +722,7 @@ els.autoBoxChk.addEventListener('change', () => {
 });
 
 // ================================================================
-// 3. Present Results, History & Instant Offline DB Scan
+// 5. Helpers, Settings & Camera Controls
 // ================================================================
 function safeCaptureJpeg(el, maxDim = 768, quality = 0.82) {
   try {
@@ -490,9 +734,7 @@ function safeCaptureJpeg(el, maxDim = 768, quality = 0.82) {
     c.height = Math.round(h * scale);
     c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', quality);
-  } catch {
-    return 'icon.svg';
-  }
+  } catch { return 'icon.svg'; }
 }
 
 function presentItemsBundle(items, snapshotUrl, sourceLabel) {
@@ -510,44 +752,9 @@ function presentItemsBundle(items, snapshotUrl, sourceLabel) {
   renderResult(bundle, 0);
   renderHistory();
 
-  if (isAutoVoiceOn() && items[0]?.voice_eg) {
-    speakEgyptian(items[0].voice_eg);
-  }
+  if (isAutoVoiceOn() && items[0]?.voice_eg) speakEgyptian(items[0].voice_eg);
 }
 
-// Instant Offline DB Scan Button
-els.dbScanBtn.addEventListener('click', async () => {
-  const media = getActiveMedia();
-  if (!media) return toast('وصّل الكاميرا أو اختار صورة الأول');
-
-  let topPred = state.predictions[state.selectedBoxIdx] || state.predictions[0];
-  if (!topPred && state.detectorModel) {
-    try {
-      const preds = await state.detectorModel.detect(media, 3, 0.35);
-      if (preds?.length) {
-        state.predictions = preds;
-        topPred = preds[0];
-        renderHudAndCountdown();
-      }
-    } catch {}
-  }
-
-  const snap = safeCaptureJpeg(media, 240, 0.7);
-  if (topPred) {
-    const items = findDbMatchesForClass(topPred.class, topPred.score);
-    presentItemsBundle(items, snap, 'قاعدة البيانات المحلية (database.js)');
-    toast(`تم استرجاع ${items[0].ar_name} من الداتا بيز!`);
-  } else if (state.dbItems.length > 0) {
-    presentItemsBundle(state.dbItems.slice(0, 4), snap, 'قاعدة البيانات المحلية (database.js)');
-    toast('اختر المنتج المطابق من القائمة أعلى النتيجة');
-  } else {
-    toast('لم يتم رصد عنصر واضح — قرّب الكاميرا أو اختار من القائمة');
-  }
-});
-
-// ================================================================
-// 4. Settings & Storage
-// ================================================================
 function getEngine() { return localStorage.getItem('rover_ai_engine') || 'groq'; }
 function getGroqModel() { return localStorage.getItem('rover_groq_model') || 'meta-llama/llama-4-scout-17b-16e-instruct'; }
 function getVoiceName() { return localStorage.getItem('rover_ai_voice') || 'Charon'; }
@@ -600,7 +807,6 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000, externalSi
   const timer = setTimeout(() => ctrl.abort(new Error('TIMEOUT')), timeoutMs);
   const onExtAbort = () => ctrl.abort(new Error('CANCELLED'));
   if (externalSignal) externalSignal.addEventListener('abort', onExtAbort, { once: true });
-
   try {
     return await fetch(url, { ...options, signal: ctrl.signal });
   } catch (err) {
@@ -642,7 +848,7 @@ els.testVoiceBtn.addEventListener('click', () => {
   localStorage.setItem('rover_ai_voice', els.voiceSelect.value);
   const k = els.apiKeyInput.value.trim();
   if (k) localStorage.setItem('rover_gemini_key', k);
-  speakEgyptian('أهلاً بيك يا هندسة! الصوت المصري الطبيعي شغال وجاهز للعرض قدام اللجنة.');
+  speakEgyptian('أهلاً بيك يا هندسة! الصوت المصري شغال وجاهز للعرض.');
 });
 
 els.testConnBtn.addEventListener('click', async () => {
@@ -650,7 +856,6 @@ els.testConnBtn.addEventListener('click', async () => {
   box.classList.remove('hidden');
   box.style.color = '#38bdf8';
   box.textContent = 'جاري اختبار Groq و Gemini...';
-
   const proxyUrl = els.proxyUrlInput.value.trim().replace(/\/$/, '') || DEFAULT_PROXY;
   const gModel = els.groqModelSelect ? els.groqModelSelect.value : getGroqModel();
   const lines = [];
@@ -658,9 +863,8 @@ els.testConnBtn.addEventListener('click', async () => {
   try {
     const t0 = Date.now();
     const r = await fetchWithTimeout(`${proxyUrl}/?engine=groq&strict=1&groq_model=${encodeURIComponent(gModel)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] })
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply OK' }] }] })
     }, 9000);
     const data = await r.json();
     if (r.ok && data.candidates) lines.push(`✓ Groq شغال (${Date.now() - t0}ms)`);
@@ -671,9 +875,8 @@ els.testConnBtn.addEventListener('click', async () => {
     const t1 = Date.now();
     const m = els.modelSelect.value;
     const r = await fetchWithTimeout(`${proxyUrl}/?engine=gemini&strict=1&model=${encodeURIComponent(m)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] })
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply OK' }] }] })
     }, 9000);
     const data = await r.json();
     if (r.ok && data.candidates) lines.push(`✓ Gemini شغال (${Date.now() - t1}ms)`);
@@ -684,9 +887,6 @@ els.testConnBtn.addEventListener('click', async () => {
   box.innerHTML = lines.join('<br/>');
 });
 
-// ================================================================
-// 5. Camera & Image Sources
-// ================================================================
 els.tabs.forEach((btn) => {
   btn.addEventListener('click', () => {
     stopAll();
@@ -706,10 +906,7 @@ els.espModeSelect.addEventListener('change', () => {
   els.espUrlInput.value = state.espMode === 'capture' ? `${host}/capture` : `${host}:81/stream`;
 });
 
-function setStatus(text, type = '') {
-  els.statusText.textContent = text;
-  els.statusDot.className = `dot ${type}`;
-}
+function setStatus(text, type = '') { els.statusText.textContent = text; els.statusDot.className = `dot ${type}`; }
 function showAlert(msg) { els.alertBar.textContent = msg; els.alertBar.classList.remove('hidden'); }
 function hideAlert() { els.alertBar.classList.add('hidden'); }
 
@@ -732,8 +929,7 @@ function stopAll() {
 
   els.connectEspBtn.classList.remove('hidden'); els.disconnectEspBtn.classList.add('hidden');
   els.startCamBtn.classList.remove('hidden'); els.stopCamBtn.classList.add('hidden');
-  els.dbScanBtn.disabled = true;
-  els.analyzeBtn.disabled = true;
+  els.scanBtn.disabled = true;
   hideAlert();
   setStatus('جاهز للتوصيل');
 }
@@ -764,8 +960,7 @@ els.connectEspBtn.addEventListener('click', () => {
       state.espConnected = true;
       els.connectEspBtn.classList.add('hidden');
       els.disconnectEspBtn.classList.remove('hidden');
-      els.dbScanBtn.disabled = false;
-      els.analyzeBtn.disabled = false;
+      els.scanBtn.disabled = false;
       setStatus('متصل بـ ESP32-CAM', 'online');
       if (els.autoBoxChk.checked) startLiveTrackingLoops();
     }
@@ -800,9 +995,8 @@ async function startDeviceCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false });
   } catch {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-    } catch {
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+    catch {
       showAlert('صلاحية الكاميرا مرفوضة — اضغط القفل 🔒 جنب الرابط واسمح بالكاميرا، أو استخدم زر "تصوير مباشر"');
       return;
     }
@@ -816,8 +1010,7 @@ async function startDeviceCamera() {
   els.camVideo.classList.remove('hidden');
   els.startCamBtn.classList.add('hidden');
   els.stopCamBtn.classList.remove('hidden');
-  els.dbScanBtn.disabled = false;
-  els.analyzeBtn.disabled = false;
+  els.scanBtn.disabled = false;
   setStatus('الكاميرا تعمل', 'online');
   if (els.autoBoxChk.checked) startLiveTrackingLoops();
 }
@@ -833,27 +1026,13 @@ function handlePhotoSelection(e) {
   const reader = new FileReader();
   reader.onload = (ev) => {
     els.photoImg.src = ev.target.result;
-    els.photoImg.onload = async () => {
+    els.photoImg.onload = () => {
       els.emptyView.classList.add('hidden');
       els.mediaStage.classList.remove('hidden');
       els.photoImg.classList.remove('hidden');
-      els.dbScanBtn.disabled = false;
-      els.analyzeBtn.disabled = false;
+      els.scanBtn.disabled = false;
       setStatus('صورة جاهزة', 'online');
-
-      // Run instant local bounding box + database lookup on uploaded photo!
-      if (state.detectorModel) {
-        try {
-          const preds = await state.detectorModel.detect(els.photoImg, 5, 0.4);
-          state.predictions = preds || [];
-          state.selectedBoxIdx = 0;
-          if (state.predictions.length > 0) {
-            renderHudAndCountdown();
-            const items = findDbMatchesForClass(state.predictions[0].class, state.predictions[0].score);
-            presentItemsBundle(items, safeCaptureJpeg(els.photoImg, 240, 0.7), 'قاعدة البيانات المحلية (database.js)');
-          }
-        } catch {}
-      }
+      runUnifiedSmartScan(false);
     };
   };
   reader.readAsDataURL(f);
@@ -870,63 +1049,14 @@ function getActiveMedia() {
 }
 
 // ================================================================
-// 6. Optional Deep AI Model Identification (Groq / Gemini)
+// 6. AI Engine Call (Used automatically when item is not in Local DB)
 // ================================================================
-els.analyzeBtn.addEventListener('click', analyzeCurrentFrameWithAI);
-els.cancelScanBtn.addEventListener('click', () => { if (state.activeAbort) state.activeAbort.abort(); });
-
-async function analyzeCurrentFrameWithAI() {
-  const media = getActiveMedia();
-  if (!media) return toast('وصّل الكاميرا أو اختار صورة الأول');
-
-  const dataUrl = safeCaptureJpeg(media, 768, 0.82);
-  const thumbUrl = safeCaptureJpeg(media, 240, 0.7);
-  if (!dataUrl.startsWith('data:image')) {
-    showAlert('خطأ قراءة الصورة (CORS) — افتح الموقع على localhost أو استخدم رفع/تصوير');
-    return;
-  }
-
-  state.isAnalyzing = true;
-  state.activeAbort = new AbortController();
-  els.analyzeBtn.disabled = true;
-  els.scanLoader.classList.remove('hidden');
-  hideAlert();
-
-  const startMs = Date.now();
-  els.loaderMsg.textContent = 'جاري تحديد الموديل الدقيق بالـ AI... (0ث)';
-  clearInterval(state.loaderTick);
-  state.loaderTick = setInterval(() => {
-    const sec = Math.floor((Date.now() - startMs) / 1000);
-    els.loaderMsg.textContent = `جاري تحديد الموديل الدقيق بالـ AI... (${sec}ث)`;
-  }, 500);
-
-  try {
-    const bundle = await callDualVision(dataUrl, state.activeAbort.signal);
-    const provTag = bundle.provider === 'groq' ? '⚡ Groq AI' : '✨ Gemini AI';
-    presentItemsBundle(bundle.items, thumbUrl, provTag);
-
-    if (window.innerWidth <= 920) {
-      document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  } catch (err) {
-    if (err.message === 'CANCELLED') toast('تم إلغاء الفحص');
-    else showAlert(`${err.message} — يمكنك استخدام زر "فحص فوري من الداتا بيز" أوفلاين بدون إنترنت!`);
-  } finally {
-    clearInterval(state.loaderTick);
-    state.isAnalyzing = false;
-    state.activeAbort = null;
-    els.analyzeBtn.disabled = false;
-    els.scanLoader.classList.add('hidden');
-  }
-}
-
 async function callDualVision(dataUrl, cancelSignal) {
   const base64 = dataUrl.split(',')[1];
   const persona = els.personaSelect.value;
-  const toneRule =
-    persona === 'witty'
-      ? 'اكتب voice_eg بالعامية المصرية المرحة والودودة في جملتين.'
-      : 'اكتب voice_eg بالعربية المصرية المهذبة الرسمية المناسبة للجنة الهندسة في جملتين.';
+  const toneRule = persona === 'witty'
+    ? 'اكتب voice_eg بالعامية المصرية المرحة والودودة في جملتين.'
+    : 'اكتب voice_eg بالعربية المصرية المهذبة الرسمية المناسبة للجنة الهندسة في جملتين.';
 
   const prompt = `أنت نظام رؤية حاسوبية ذكي في مصر.
 افحص الصورة وحدد العناصر الواضحة فيها (بحد أقصى 4 عناصر مرتبة من الأهم).
@@ -994,7 +1124,7 @@ async function callDualVision(dataUrl, cancelSignal) {
       if (!res.ok) {
         let serverMsg = '';
         try { serverMsg = JSON.parse(rawBody)?.error?.message || ''; } catch {}
-        lastReason = `HTTP ${res.status}: ${serverMsg ? serverMsg.slice(0, 120) : rawBody.slice(0, 100)}`;
+        lastReason = `HTTP ${res.status}: ${serverMsg ? serverMsg.slice(0, 110) : rawBody.slice(0, 90)}`;
         continue;
       }
 
@@ -1017,7 +1147,7 @@ async function callDualVision(dataUrl, cancelSignal) {
 }
 
 // ================================================================
-// 7. Render Result Card, History & Product Q&A (DB + AI)
+// 7. Render Result Card, History & Export DB
 // ================================================================
 function buildStores(query, type) {
   if (!query || type === 'human' || type === 'unknown') return [];
@@ -1048,7 +1178,7 @@ function renderResult(bundle, idx = 0) {
   const r = items[idx] || items[0];
   els.speakBtn.classList.toggle('hidden', !r?.voice_eg);
 
-  const srcTag = r._fromDb ? '📂 قاعدة البيانات المحلية' : (bundle.provider || '✨ AI');
+  const srcTag = bundle.provider || (r._fromDb ? '📂 قاعدة البيانات المحلية' : '✨ AI');
   const chipsHtml = items.length > 1
     ? `<div class="multi-chips">${items.map((it, i) => `<button class="item-chip ${i === idx ? 'active' : ''}" onclick="pickResultItem(${i})">${i + 1}. ${it.ar_name}</button>`).join('')}</div>`
     : '';
@@ -1067,6 +1197,10 @@ function renderResult(bundle, idx = 0) {
   const specsHtml = Object.entries(r.specs || {}).map(([k, v]) => `<div class="spec-item"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
   const stores = buildStores(r.search_query || r.en_name, r.type);
 
+  const refineBanner = (r._fromDb && !r._learned && getActiveMedia())
+    ? `<button class="btn ghost small" type="button" onclick="refineWithAiAndSave()" style="width:100%;border-style:dashed;">✨ مش ده الموديل بالظبط؟ حدده بالـ AI واحفظه تلقائياً في الداتا بيز</button>`
+    : '';
+
   els.resultBody.innerHTML = `
     ${chipsHtml}
     <div class="res-hero">
@@ -1077,6 +1211,8 @@ function renderResult(bundle, idx = 0) {
         <div class="res-en">${r.en_name}</div>
       </div>
     </div>
+
+    ${refineBanner}
 
     <div class="summary-box">${r.voice_eg || r.description_ar}</div>
 
@@ -1105,7 +1241,7 @@ function renderResult(bundle, idx = 0) {
 
     <div class="qa-box">
       <div class="qa-head">
-        <div class="section-title">اسأل المساعد عن هذا المنتج (من الداتا بيز + AI)</div>
+        <div class="section-title">اسأل المساعد عن هذا المنتج (صوت أو كتابة)</div>
       </div>
       <div class="qa-chips">
         <button class="qa-chip" type="button" onclick="sendQuickQa('يستاهل سعره في مصر ولا لأ؟')">يستاهل سعره؟</button>
@@ -1165,6 +1301,14 @@ els.clearLogBtn.addEventListener('click', () => {
   toast('تم مسح السجل');
 });
 
+els.exportDbBtn?.addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state.dbItems, null, 2)], { type: 'application/json;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `rover-database-${state.dbItems.length}-items.json`;
+  a.click();
+});
+
 els.exportCsvBtn.addEventListener('click', () => {
   if (!state.history.length) return toast('السجل فارغ');
   const rows = [['Arabic Name', 'Model', 'Source', 'Egypt Price', 'Time']];
@@ -1188,9 +1332,7 @@ let qaBusy = false;
 function escapeHtml(str) {
   return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
-function getCurrentResultItem() {
-  return state.currentBundle?.items?.[state.activeItemIdx] || null;
-}
+function getCurrentResultItem() { return state.currentBundle?.items?.[state.activeItemIdx] || null; }
 
 function renderQaMessages(item) {
   const box = document.getElementById('qaMessages');
@@ -1207,7 +1349,6 @@ window.replayQaVoice = function (idx) {
   const msg = getCurrentResultItem()?._chat?.[idx];
   if (msg?.text) speakEgyptian(msg.text);
 };
-
 window.sendQuickQa = function (qText) {
   const input = document.getElementById('qaInput');
   if (input) input.value = qText;
@@ -1222,7 +1363,7 @@ function answerFromLocalDb(item, question) {
   if (/عيب|عيوب|مشكله|مشكلة|ملاحظ/.test(q)) {
     return item.cons?.length
       ? `أبرز الملاحظات على ${item.ar_name}: ${item.cons.join('، ')}.`
-      : `مفيش عيوب خطيرة مسجلة لـ ${item.ar_name} في الفئة السعرية بتاعته، بس تأكد من الضمان قبل الشراء.`;
+      : `مفيش عيوب خطيرة مسجلة لـ ${item.ar_name} في فئته، بس تأكد من الضمان قبل الشراء.`;
   }
   if (/مكان|اشتري|فين|محل|متجر/.test(q)) {
     return item.places_egypt?.length
@@ -1252,12 +1393,8 @@ window.sendQaInput = async function () {
   if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '...'; }
 
   let reply = '';
-  try {
-    reply = await askProductFollowUpAI(item, question);
-  } catch {
-    // Offline or Quota fallback -> Instant smart answer from database.js!
-    reply = answerFromLocalDb(item, question);
-  }
+  try { reply = await askProductFollowUpAI(item, question); }
+  catch { reply = answerFromLocalDb(item, question); }
 
   item._chat.push({ role: 'ai', text: reply });
   saveHistoryToStorage();
@@ -1285,16 +1422,10 @@ async function askProductFollowUpAI(item, question) {
 سؤال المستخدم: "${question}"
 ${tone} جاوب في 2 إلى 3 جمل مباشرة بدون نجوم أو رموز ماركداون.`;
 
-  const proxyUrl = getProxyUrl();
-  const engine = getEngine();
-  const model = getModel();
-  const gModel = getGroqModel();
-
   const res = await fetchWithTimeout(
-    `${proxyUrl}/?engine=${encodeURIComponent(engine)}&model=${encodeURIComponent(model)}&groq_model=${encodeURIComponent(gModel)}`,
+    `${getProxyUrl()}/?engine=${encodeURIComponent(getEngine())}&model=${encodeURIComponent(getModel())}&groq_model=${encodeURIComponent(getGroqModel())}`,
     {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35 } })
     },
     10000
@@ -1397,7 +1528,6 @@ async function speakEgyptian(text) {
       return;
     } catch {}
   }
-
   speakBrowserFallback(text);
 }
 
@@ -1414,7 +1544,6 @@ function toast(msg) {
   toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3200);
 }
 
-// Boot
 initLocalDatabase();
 refreshSettingsUI();
 loadSavedHistory();
