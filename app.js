@@ -80,6 +80,7 @@ const els = {
   settingsModal: document.getElementById('settingsModal'),
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
   engineSelect: document.getElementById('engineSelect'),
+  groqModelSelect: document.getElementById('groqModelSelect'),
   voiceSelect: document.getElementById('voiceSelect'),
   testVoiceBtn: document.getElementById('testVoiceBtn'),
   connModeSelect: document.getElementById('connModeSelect'),
@@ -98,6 +99,7 @@ const els = {
 // 1. Settings & Saved History
 // ================================================================
 function getEngine() { return localStorage.getItem('rover_ai_engine') || 'groq'; }
+function getGroqModel() { return localStorage.getItem('rover_groq_model') || 'meta-llama/llama-4-scout-17b-16e-instruct'; }
 function getVoiceName() { return localStorage.getItem('rover_ai_voice') || 'Charon'; }
 function getConnMode() { return localStorage.getItem('rover_conn_mode') || 'proxy'; }
 function getProxyUrl() { return (localStorage.getItem('rover_proxy_url') || DEFAULT_PROXY).trim().replace(/\/$/, ''); }
@@ -111,6 +113,7 @@ function isAutoVoiceOn() { return localStorage.getItem('rover_auto_voice') === '
 
 function refreshSettingsUI() {
   els.engineSelect.value = getEngine();
+  if (els.groqModelSelect) els.groqModelSelect.value = getGroqModel();
   els.voiceSelect.value = getVoiceName();
   els.connModeSelect.value = getConnMode();
   els.proxyUrlInput.value = getProxyUrl();
@@ -170,6 +173,7 @@ els.settingsModal.addEventListener('click', (e) => { if (e.target === els.settin
 
 els.saveSettingsBtn.addEventListener('click', () => {
   localStorage.setItem('rover_ai_engine', els.engineSelect.value);
+  if (els.groqModelSelect) localStorage.setItem('rover_groq_model', els.groqModelSelect.value);
   localStorage.setItem('rover_ai_voice', els.voiceSelect.value);
   localStorage.setItem('rover_conn_mode', els.connModeSelect.value);
   const p = els.proxyUrlInput.value.trim();
@@ -203,7 +207,7 @@ els.testConnBtn.addEventListener('click', async () => {
   // Test Groq via Cloudflare
   try {
     const t0 = Date.now();
-    const r = await fetchWithTimeout(`${proxyUrl}/?engine=groq`, {
+    const r = await fetchWithTimeout(`${proxyUrl}/?engine=groq&strict=1&groq_model=${encodeURIComponent(els.groqModelSelect ? els.groqModelSelect.value : getGroqModel())}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] })
@@ -222,7 +226,7 @@ els.testConnBtn.addEventListener('click', async () => {
   try {
     const t1 = Date.now();
     const m = els.modelSelect.value;
-    const r = await fetchWithTimeout(`${proxyUrl}/?engine=gemini&model=${encodeURIComponent(m)}`, {
+    const r = await fetchWithTimeout(`${proxyUrl}/?engine=gemini&strict=1&model=${encodeURIComponent(m)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] })
@@ -594,7 +598,7 @@ async function callDualVision(dataUrl, cancelSignal) {
     try {
       const url =
         route.kind === 'proxy'
-          ? `${proxyUrl}/?engine=${encodeURIComponent(engine)}&model=${encodeURIComponent(model)}`
+          ? `${proxyUrl}/?engine=${encodeURIComponent(engine)}&model=${encodeURIComponent(model)}&groq_model=${encodeURIComponent(getGroqModel())}`
           : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
       const headers = { 'Content-Type': 'application/json' };
@@ -995,7 +999,7 @@ ${historyText ? `المحادثة السابقة:\n${historyText}\n` : ''}
 
   const url = mode === 'direct' && apiKey
     ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
-    : `${proxyUrl}/?engine=${encodeURIComponent(engine)}&model=${encodeURIComponent(model)}`;
+    : `${proxyUrl}/?engine=${encodeURIComponent(engine)}&model=${encodeURIComponent(model)}&groq_model=${encodeURIComponent(getGroqModel())}`;
 
   const headers = { 'Content-Type': 'application/json' };
   if (mode === 'direct' && apiKey) headers['x-goog-api-key'] = apiKey;
