@@ -15,6 +15,11 @@ const state = {
   confidenceThreshold: 0.62,
   streamObj: null,
   loopTimer: null,
+  espCaptureTimer: null,
+  espMode: 'capture',
+  espBaseUrl: '',
+  espConnected: false,
+  espFailCount: 0,
 
   lockTargetClass: null,
   lockStartTime: 0,
@@ -51,6 +56,7 @@ const els = {
   cameraSelect: document.getElementById('cameraSelect'),
   startWebcamBtn: document.getElementById('startWebcamBtn'),
   stopWebcamBtn: document.getElementById('stopWebcamBtn'),
+  espModeSelect: document.getElementById('espModeSelect'),
   rpiUrlInput: document.getElementById('rpiUrlInput'),
   connectRpiBtn: document.getElementById('connectRpiBtn'),
   disconnectRpiBtn: document.getElementById('disconnectRpiBtn'),
@@ -167,7 +173,7 @@ async function boot() {
       onOpen: () => { clearTimeout(state.loopTimer); RoverControl.stopMove(true); },
       onClose: () => {
         if ((state.activeSource === 'webcam' || state.activeSource === 'rpi') && getActiveSourceEl()) {
-          setMode('SCANNING'); scheduleNextTick();
+          setMode('SCANNING'); scheduleNextTick(); if (state.activeSource === 'rpi' && state.espMode === 'capture') pollNextEspFrame();
         }
       },
       onRequestCameraStart: async () => {
@@ -312,6 +318,12 @@ els.tabBtns.forEach((btn) => {
 
 function stopAllSources() {
   clearTimeout(state.loopTimer);
+  clearTimeout(state.espCaptureTimer);
+  state.espConnected = false;
+  state.espFailCount = 0;
+  state.espBaseUrl = '';
+  els.rpiStreamImg.onload = null;
+  els.rpiStreamImg.onerror = null;
   VoiceAssistant.stopSpeaking();
   resetLockState();
   setMode('STANDBY');
@@ -330,32 +342,72 @@ function stopAllSources() {
   ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
 }
 
+els.espModeSelect?.addEventListener('change', () => {
+  state.espMode = els.espModeSelect.value;
+  const cur = (els.rpiUrlInput.value || 'http://192.168.5.1').trim();
+  const hostMatch = cur.match(/^(https?:\/\/[^/:]+)/i);
+  const host = hostMatch ? hostMatch[1] : 'http://192.168.5.1';
+  els.rpiUrlInput.value = state.espMode === 'capture' ? `${host}/capture` : `${host}:81/stream`;
+});
+
+function pollNextEspFrame() {
+  clearTimeout(state.espCaptureTimer);
+  if (!state.espConnected || state.activeSource !== 'rpi' || state.espMode !== 'capture') return;
+  if (state.mode !== 'SCANNING' && state.mode !== 'LOCKING') return;
+  const sep = state.espBaseUrl.includes('?') ? '&' : '?';
+  els.rpiStreamImg.src = `${state.espBaseUrl}${sep}t=${Date.now()}`;
+}
+
 els.connectRpiBtn.addEventListener('click', () => {
   if (!state.model) return showToast('انتظر تحميل الموديل أولاً...');
   const url = els.rpiUrlInput.value.trim();
-  if (!url) return showToast('أدخل رابط بث ESP32-CAM');
+  if (!url) return showToast('أدخل رابط كاميرا ESP32-CAM');
+
   hideStageAlert();
+  clearTimeout(state.espCaptureTimer);
+  state.espMode = els.espModeSelect ? els.espModeSelect.value : (/\/capture/i.test(url) ? 'capture' : 'stream');
+  state.espBaseUrl = url;
+  state.espConnected = false;
+  state.espFailCount = 0;
+
   els.emptyStage.classList.add('hidden');
   els.mediaWrapper.classList.remove('hidden');
   els.rpiStreamImg.classList.remove('hidden');
   els.rpiStreamImg.crossOrigin = 'anonymous';
-  els.rpiStreamImg.src = url;
 
   els.rpiStreamImg.onload = () => {
-    els.lockBanner.classList.remove('hidden');
-    els.connectRpiBtn.classList.add('hidden');
-    els.disconnectRpiBtn.classList.remove('hidden');
-    els.forceScanBtn.disabled = false;
-    if (state.mode === 'STANDBY') {
+    state.espFailCount = 0;
+    if (!state.espConnected) {
+      state.espConnected = true;
+      els.lockBanner.classList.remove('hidden');
+      els.connectRpiBtn.classList.add('hidden');
+      els.disconnectRpiBtn.classList.remove('hidden');
+      els.forceScanBtn.disabled = false;
       setMode('SCANNING');
-      updateLockBanner('تم الاتصال بـ ESP32-CAM — الرادار نشط...', 0, false);
+      updateLockBanner(
+        state.espMode === 'capture' ? 'متصل بكاميرا Hiwonder (Frameshots) — الرادار نشط...' : 'متصل بالبث المباشر — الرادار نشط...',
+        0,
+        false
+      );
       scheduleNextTick();
     }
+    if (state.espMode === 'capture' && (state.mode === 'SCANNING' || state.mode === 'LOCKING')) {
+      state.espCaptureTimer = setTimeout(pollNextEspFrame, 350);
+    }
   };
+
   els.rpiStreamImg.onerror = () => {
+    if (state.espConnected && state.espMode === 'capture' && state.espFailCount < 6) {
+      state.espFailCount++;
+      state.espCaptureTimer = setTimeout(pollNextEspFrame, 750);
+      return;
+    }
     stopAllSources();
-    showStageAlert('فشل الاتصال بالبث! تأكد من نفس الشبكة وإعداد Insecure Content (Allow).');
+    showStageAlert('فشل الاتصال بالكاميرا! تأكد إن الجهاز شابك على واي فاي الكاميرا وإن الرابط 192.168.5.1/capture صحيح.');
   };
+
+  const sep = url.includes('?') ? '&' : '?';
+  els.rpiStreamImg.src = state.espMode === 'capture' ? `${url}${sep}t=${Date.now()}` : url;
 });
 
 els.disconnectRpiBtn.addEventListener('click', stopAllSources);
@@ -869,7 +921,7 @@ els.resumeScanBtn.addEventListener('click', () => {
   els.productReportModal.classList.add('hidden');
   resetLockState();
   state.cooldownUntil = Date.now() + 2800;
-  if (state.activeSource === 'webcam' || state.activeSource === 'rpi') { setMode('SCANNING'); scheduleNextTick(); }
+  if (state.activeSource === 'webcam' || state.activeSource === 'rpi') { setMode('SCANNING'); scheduleNextTick(); if (state.activeSource === 'rpi' && state.espMode === 'capture') pollNextEspFrame(); }
   else setMode('STANDBY');
 });
 

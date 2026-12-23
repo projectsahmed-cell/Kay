@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#04070f" />
-  <title>ROVER VISION OS v7.0 — VIP Face Welcome & Autonomous AI</title>
+  <title>ROVER VISION OS v7.1 — VIP Face Welcome & Autonomous AI</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,7 +30,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v7.0</small></h1>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v7.1</small></h1>
         <p class="brand-sub">VIP Face Welcome • Multi-Object AI • ESP32-S3 Drive</p>
       </div>
     </div>
@@ -127,7 +127,11 @@
           </div>
 
           <div class="ctrl-group hidden" id="rpiControls">
-            <input type="text" id="rpiUrlInput" class="input-field mono" placeholder="http://192.168.4.2:81/stream" value="http://192.168.4.2:81/stream" />
+            <select id="espModeSelect" class="mode-select" title="وضع اتصال كاميرا Hiwonder">
+              <option value="capture">Frameshots (/capture)</option>
+              <option value="stream">Live Stream (:81/stream)</option>
+            </select>
+            <input type="text" id="rpiUrlInput" class="input-field mono" placeholder="http://192.168.5.1/capture" value="http://192.168.5.1/capture" />
             <button class="btn primary" id="connectRpiBtn">Connect</button>
             <button class="btn danger hidden" id="disconnectRpiBtn">Disconnect</button>
           </div>
