@@ -1,10 +1,21 @@
 // ================================================================
-// ROVER VISION LITE v8.2 — Fast, Timeout-Safe & Persistent History
-// Supports Cloudflare Proxy + Direct Fallback + Native Mobile Cam
+// ROVER VISION LITE v8.3 — Auto-Model Fallback + Secure Cloudflare Proxy
+// Zero Deprecated Models • Zero TensorFlow.js • Ultra-Fast Android
 // ================================================================
 
 const DEFAULT_PROXY = 'https://rover-ai.projecsahmed.workers.dev';
 const HISTORY_STORAGE_KEY = 'rover_lite_history_v1';
+const MODEL_FALLBACKS = [
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-2.5-flash-lite',
+  'gemini-3-flash-preview'
+];
+
+// Auto-migrate retired gemini-2.5-flash saved in localStorage
+if (localStorage.getItem('rover_gemini_model') === 'gemini-2.5-flash') {
+  localStorage.setItem('rover_gemini_model', 'gemini-flash-latest');
+}
 
 const state = {
   source: 'esp',
@@ -87,20 +98,28 @@ const els = {
 };
 
 // ================================================================
-// 1. Settings, Persistence & Fast Timeout Fetch
+// 1. Settings, Persistence & Timeout Fetch
 // ================================================================
 function getConnMode() { return localStorage.getItem('rover_conn_mode') || 'auto'; }
 function getProxyUrl() { return (localStorage.getItem('rover_proxy_url') || DEFAULT_PROXY).trim().replace(/\/$/, ''); }
 function getApiKey() { return (localStorage.getItem('rover_gemini_key') || '').trim(); }
-function getModel() { return localStorage.getItem('rover_gemini_model') || 'gemini-2.5-flash'; }
-function isGroundingOn() { return localStorage.getItem('rover_grounding') === 'true'; } // OFF by default for 2-3s speed!
+function getModel() {
+  const m = localStorage.getItem('rover_gemini_model') || 'gemini-flash-latest';
+  return m === 'gemini-2.5-flash' ? 'gemini-flash-latest' : m;
+}
+function isGroundingOn() { return localStorage.getItem('rover_grounding') === 'true'; }
 function isAutoVoiceOn() { return localStorage.getItem('rover_auto_voice') === 'true'; }
+
+function getOrderedModels(preferred) {
+  return [...new Set([preferred || getModel(), ...MODEL_FALLBACKS])];
+}
 
 function refreshSettingsUI() {
   els.connModeSelect.value = getConnMode();
   els.proxyUrlInput.value = getProxyUrl();
   els.apiKeyInput.value = getApiKey();
-  els.modelSelect.value = getModel();
+  const curModel = getModel();
+  els.modelSelect.value = MODEL_FALLBACKS.includes(curModel) ? curModel : 'gemini-flash-latest';
   els.groundingChk.checked = isGroundingOn();
   els.autoVoiceChk.checked = isAutoVoiceOn();
   els.keyIndicator.classList.toggle('ok', Boolean(getApiKey() || getProxyUrl()));
@@ -121,10 +140,8 @@ function loadSavedHistory() {
 
 function saveHistoryToStorage() {
   try {
-    const trimmed = state.history.slice(0, 20);
-    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(state.history.slice(0, 20)));
   } catch {
-    // If quota is tight, store fewer items
     try { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(state.history.slice(0, 8))); } catch {}
   }
 }
@@ -169,59 +186,85 @@ els.saveSettingsBtn.addEventListener('click', () => {
   toast('تم حفظ الإعدادات بنجاح');
 });
 
-// Live Connection Diagnostic Test
+// Live Connection Diagnostic Test (Tests selected model + auto-finds working fallback)
 els.testConnBtn.addEventListener('click', async () => {
   const box = els.testResultBox;
   box.classList.remove('hidden');
   box.style.color = '#38bdf8';
-  box.textContent = 'جاري اختبار الاتصال بالسيرفر...';
+  box.textContent = 'جاري اختبار الاتصال واكتشاف أفضل موديل شغال...';
 
   const proxyUrl = els.proxyUrlInput.value.trim().replace(/\/$/, '') || DEFAULT_PROXY;
   const apiKey = els.apiKeyInput.value.trim();
   const mode = els.connModeSelect.value;
+  const models = getOrderedModels(els.modelSelect.value);
 
   const lines = [];
+  let workingModel = null;
+
   if (mode !== 'direct') {
-    const t0 = Date.now();
-    try {
-      const r = await fetchWithTimeout(`${proxyUrl}/?model=gemini-2.5-flash`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: 'Say OK' }] }] })
-      }, 9000);
-      const txt = await r.text();
-      if (r.ok && txt.includes('candidates')) {
-        lines.push(`✓ Cloudflare Proxy شغال وممتاز (${Date.now() - t0}ms)`);
-      } else {
-        lines.push(`✗ Cloudflare رد بخطأ HTTP ${r.status}: ${txt.slice(0, 120)}`);
+    let proxyOk = false;
+    let lastProxyErr = '';
+    for (const m of models) {
+      const t0 = Date.now();
+      try {
+        const r = await fetchWithTimeout(`${proxyUrl}/?model=${encodeURIComponent(m)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'Say OK' }] }] })
+        }, 9000);
+        const txt = await r.text();
+        if (r.ok && txt.includes('candidates')) {
+          lines.push(`✓ Cloudflare Proxy شغال وممتاز على ${m} (${Date.now() - t0}ms)`);
+          workingModel = m;
+          proxyOk = true;
+          break;
+        }
+        lastProxyErr = `HTTP ${r.status} (${m}): ${txt.slice(0, 90)}`;
+        if (r.status !== 404) break;
+      } catch (e) {
+        lastProxyErr = e.message;
+        break;
       }
-    } catch (e) {
-      lines.push(`✗ Cloudflare فشل (${e.message === 'TIMEOUT' ? 'انتهت المهلة — workers.dev بطيء/محجوب على شبكتك' : e.message})`);
     }
+    if (!proxyOk) lines.push(`✗ Cloudflare فشل: ${lastProxyErr}`);
   }
 
-  if (apiKey) {
-    const t1 = Date.now();
-    try {
-      const r = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({ contents: [{ parts: [{ text: 'Say OK' }] }] })
-      }, 9000);
-      const txt = await r.text();
-      if (r.ok && txt.includes('candidates')) {
-        lines.push(`✓ الاتصال المباشر بـ Gemini شغال (${Date.now() - t1}ms)`);
-      } else {
-        lines.push(`✗ المفتاح المباشر رد بـ HTTP ${r.status}: ${txt.slice(0, 100)}`);
+  if (apiKey && (mode === 'direct' || !workingModel)) {
+    let directOk = false;
+    let lastDirectErr = '';
+    for (const m of models) {
+      const t1 = Date.now();
+      try {
+        const r = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'Say OK' }] }] })
+        }, 9000);
+        const txt = await r.text();
+        if (r.ok && txt.includes('candidates')) {
+          lines.push(`✓ الاتصال المباشر شغال على ${m} (${Date.now() - t1}ms)`);
+          workingModel = workingModel || m;
+          directOk = true;
+          break;
+        }
+        lastDirectErr = `HTTP ${r.status} (${m}): ${txt.slice(0, 90)}`;
+        if (r.status !== 404) break;
+      } catch (e) {
+        lastDirectErr = e.message;
+        break;
       }
-    } catch (e) {
-      lines.push(`✗ الاتصال المباشر فشل: ${e.message}`);
     }
-  } else if (mode === 'direct') {
+    if (!directOk) lines.push(`✗ المفتاح المباشر فشل: ${lastDirectErr}`);
+  } else if (mode === 'direct' && !apiKey) {
     lines.push('✗ اخترت الاتصال المباشر لكن خانة مفتاح Gemini فاضية!');
   }
 
-  box.style.color = lines.some((l) => l.startsWith('✓')) ? '#6ee7b7' : '#fca5a5';
+  if (workingModel) {
+    localStorage.setItem('rover_gemini_model', workingModel);
+    if (MODEL_FALLBACKS.includes(workingModel)) els.modelSelect.value = workingModel;
+  }
+
+  box.style.color = workingModel ? '#6ee7b7' : '#fca5a5';
   box.innerHTML = lines.join('<br/>');
 });
 
@@ -327,11 +370,10 @@ els.connectEspBtn.addEventListener('click', () => {
 });
 els.disconnectEspBtn.addEventListener('click', stopAll);
 
-// Built-in Camera with robust Android fallback + clear error reason
 async function startDeviceCamera() {
   stopAll();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showAlert('المتصفح يمنع الكاميرا على روابط HTTP — استخدم HTTPS أو localhost أو تاب "رفع / تصوير"');
+    showAlert('المتصفح يمنع الكاميرا على روابط HTTP — استخدم HTTPS أو localhost أو زر "تصوير مباشر"');
     return;
   }
 
@@ -345,9 +387,7 @@ async function startDeviceCamera() {
     } catch (e2) {
       const name = e2.name || e1.name || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        showAlert('صلاحية الكاميرا مرفوضة في المتصفح — اضغط علامة القفل 🔒 جنب الرابط واسمح بالكاميرا، أو استخدم زر "تصوير مباشر" في تاب رفع/تصوير');
-      } else if (name === 'NotReadableError') {
-        showAlert('الكاميرا مستخدمة حالياً في تطبيق تاني (اقفل التطبيقات اللي فاتحة الكاميرا وجرب تاني)');
+        showAlert('صلاحية الكاميرا مرفوضة — اضغط القفل 🔒 جنب الرابط واسمح بالكاميرا، أو استخدم زر "تصوير مباشر" في تاب رفع/تصوير');
       } else {
         showAlert(`تعذر فتح الكاميرا (${name || e2.message}) — جرب زر "تصوير مباشر" في تاب رفع/تصوير`);
       }
@@ -370,7 +410,6 @@ els.startCamBtn.addEventListener('click', startDeviceCamera);
 els.camFacingSelect?.addEventListener('change', () => { if (state.streamObj) startDeviceCamera(); });
 els.stopCamBtn.addEventListener('click', stopAll);
 
-// Handle both Gallery Upload & Native Android Camera Capture
 function handlePhotoSelection(e) {
   const f = e.target.files?.[0];
   if (!f) return;
@@ -450,7 +489,7 @@ els.autoScanChk.addEventListener('change', () => {
 });
 
 // ================================================================
-// 4. Smart Vision Request (Proxy + Auto Direct Fallback + Timeout)
+// 4. Smart Vision Request (Auto Model Fallback + Proxy + Grounding Fallback)
 // ================================================================
 els.analyzeBtn.addEventListener('click', analyzeCurrentFrame);
 els.cancelScanBtn.addEventListener('click', () => {
@@ -463,7 +502,6 @@ async function analyzeCurrentFrame() {
 
   let dataUrl, thumbUrl;
   try {
-    // 768px JPEG = ~65KB -> uploads in <0.5s even on mobile 4G!
     dataUrl = captureJpeg(media, 768, 0.82);
     thumbUrl = captureJpeg(media, 180, 0.65);
     state.lastFrameSig = getFrameSignature(media);
@@ -499,7 +537,6 @@ async function analyzeCurrentFrame() {
     renderResult(bundle, 0);
     renderHistory();
 
-    // Auto-scroll to result on mobile screens
     if (window.innerWidth <= 920) {
       document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -561,81 +598,91 @@ async function callGeminiSmart(dataUrl, cancelSignal) {
   ]
 }`;
 
-  const model = getModel();
   const mode = getConnMode();
   const proxyUrl = getProxyUrl();
   const apiKey = getApiKey();
-  const useGrounding = isGroundingOn();
+  const models = getOrderedModels(getModel());
+  const groundingSteps = isGroundingOn() ? [true, false] : [false];
 
-  const payload = {
-    contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
-    generationConfig: { temperature: persona === 'witty' ? 0.3 : 0.15 }
-  };
-  if (useGrounding) payload.tools = [{ google_search: {} }];
-  else payload.generationConfig.responseMimeType = 'application/json';
-
-  // Build ordered routes so Egypt ISP throttling on workers.dev NEVER blocks the user!
   const routes = [];
   if (mode === 'direct') {
     if (!apiKey) throw new Error('اخترت الاتصال المباشر — افتح الإعدادات وأضف مفتاح Gemini API');
     routes.push({ kind: 'direct', timeout: 16000 });
   } else if (mode === 'proxy') {
-    routes.push({ kind: 'proxy', timeout: 14000 });
+    routes.push({ kind: 'proxy', timeout: 16000 });
   } else {
-    // Auto mode: try Cloudflare Proxy with fast 8s timeout; if blocked/slow in Egypt, auto-fallback to direct key!
-    if (proxyUrl) routes.push({ kind: 'proxy', timeout: apiKey ? 8000 : 14000 });
+    if (proxyUrl) routes.push({ kind: 'proxy', timeout: apiKey ? 10000 : 16000 });
     if (apiKey) routes.push({ kind: 'direct', timeout: 15000 });
   }
 
   let lastReason = '';
   for (const route of routes) {
-    try {
-      const url =
-        route.kind === 'proxy'
-          ? `${proxyUrl}/?model=${encodeURIComponent(model)}`
-          : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    for (const model of models) {
+      let modelNotFound = false;
+      for (const useGrounding of groundingSteps) {
+        const payload = {
+          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
+          generationConfig: { temperature: persona === 'witty' ? 0.3 : 0.15 }
+        };
+        if (useGrounding) payload.tools = [{ google_search: {} }];
+        else payload.generationConfig.responseMimeType = 'application/json';
 
-      const headers = { 'Content-Type': 'application/json' };
-      if (route.kind === 'direct') headers['x-goog-api-key'] = apiKey;
+        try {
+          const url =
+            route.kind === 'proxy'
+              ? `${proxyUrl}/?model=${encodeURIComponent(model)}`
+              : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-      const res = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(payload) }, route.timeout, cancelSignal);
-      const rawBody = await res.text();
+          const headers = { 'Content-Type': 'application/json' };
+          if (route.kind === 'direct') headers['x-goog-api-key'] = apiKey;
 
-      if (!res.ok) {
-        if (rawBody.includes('API_KEY_INVALID') || rawBody.includes('API key not valid') || res.status === 400) {
-          lastReason = route.kind === 'proxy'
-            ? 'خطأ في مفتاح GEMINI_API_KEY داخل Cloudflare Worker (تأكد من إضافته كـ Secret وعمل Deploy)'
-            : 'مفتاح Gemini API غير صحيح — راجعه من الإعدادات';
-        } else if (res.status === 429) {
-          lastReason = 'تم الوصول للحد المجاني المؤقت — انتظر 20 ثانية وجرب تاني';
-        } else {
-          lastReason = `${route.kind === 'proxy' ? 'Cloudflare Proxy' : 'Gemini API'} خطأ HTTP ${res.status}`;
+          const res = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(payload) }, route.timeout, cancelSignal);
+          const rawBody = await res.text();
+
+          if (!res.ok) {
+            if (res.status === 404) {
+              lastReason = `الموديل ${model} غير متاح (404) — جاري تجربة البديل`;
+              modelNotFound = true;
+              break; // try next model
+            }
+            if (res.status === 400 && useGrounding) {
+              lastReason = 'جاري إعادة المحاولة بدون بحث Google';
+              continue; // retry same model without grounding
+            }
+            if (rawBody.includes('API_KEY_INVALID') || rawBody.includes('API key not valid')) {
+              lastReason = 'مفتاح Gemini API غير صحيح — راجعه من الإعدادات أو Cloudflare';
+            } else if (res.status === 429) {
+              lastReason = 'تم الوصول للحد المجاني المؤقت — انتظر 15 ثانية وجرب تاني';
+            } else {
+              lastReason = `خطأ HTTP ${res.status} (${model})`;
+            }
+            break;
+          }
+
+          const json = JSON.parse(rawBody);
+          const rawText = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+          const cleaned = rawText.replace(/```json|```/gi, '').trim();
+          const s = cleaned.indexOf('{'), e = cleaned.lastIndexOf('}');
+          if (s === -1 || e === -1) { lastReason = 'الرد غير مكتمل من الذكاء الاصطناعي'; continue; }
+          const parsed = JSON.parse(cleaned.slice(s, e + 1));
+          if (!parsed.items?.length) { lastReason = 'لم يتم استخراج عناصر'; continue; }
+
+          // Remember the working model for instant speed next time!
+          localStorage.setItem('rover_gemini_model', model);
+          return parsed;
+        } catch (err) {
+          if (err.message === 'CANCELLED') throw err;
+          lastReason = err.message === 'TIMEOUT'
+            ? 'انتهت مهلة الاتصال — تأكد من سرعة الإنترنت'
+            : `تعذر الاتصال (${err.message})`;
+          modelNotFound = false;
+          break; // break out of model loop for network timeout on this route
         }
-        continue;
       }
-
-      const json = JSON.parse(rawBody);
-      const rawText = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
-      const cleaned = rawText.replace(/```json|```/gi, '').trim();
-      const s = cleaned.indexOf('{'), e = cleaned.lastIndexOf('}');
-      if (s === -1 || e === -1) { lastReason = 'الرد غير مكتمل من الذكاء الاصطناعي'; continue; }
-      const parsed = JSON.parse(cleaned.slice(s, e + 1));
-      if (!parsed.items?.length) { lastReason = 'لم يتم استخراج عناصر'; continue; }
-      return parsed;
-    } catch (err) {
-      if (err.message === 'CANCELLED') throw err;
-      if (err.message === 'TIMEOUT') {
-        lastReason = route.kind === 'proxy'
-          ? 'انتهت مهلة Cloudflare (workers.dev بطيء/محجوب على شبكتك) — افتح الإعدادات وضع مفتاح Gemini واختر "مباشر"!'
-          : 'الإنترنت بطيء جداً — انتهت مهلة الاتصال بـ Gemini';
-      } else {
-        lastReason = route.kind === 'proxy'
-          ? `فشل الاتصال بـ Cloudflare Worker (${err.message}) — جرب الوضع المباشر من الإعدادات`
-          : `فشل الاتصال بـ Gemini (${err.message})`;
-      }
+      if (!modelNotFound) break; // only advance to next model on 404
     }
   }
-  throw new Error(lastReason || 'تعذر التحليل — اضغط "اختبار الاتصال" من الإعدادات');
+  throw new Error(lastReason || 'تعذر التحليل — افتح الإعدادات واضغط "اختبار الاتصال الآن"');
 }
 
 // ================================================================
@@ -777,7 +824,7 @@ els.exportCsvBtn.addEventListener('click', () => {
 });
 
 // ================================================================
-// 6. On-Demand Egyptian AI Voice (Proxy or Direct)
+// 6. On-Demand Egyptian AI Voice (Gemini TTS + Browser Fallback)
 // ================================================================
 function pcmToWavUrl(base64, mime = 'audio/L16;codec=pcm;rate=24000') {
   if (!/pcm|l16/i.test(mime)) return `data:${mime};base64,${base64}`;
@@ -795,6 +842,15 @@ function pcmToWavUrl(base64, mime = 'audio/L16;codec=pcm;rate=24000') {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
+function speakBrowserFallback(text) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ar-EG';
+  u.onend = () => { els.speakBtn.textContent = 'استماع بالمصري'; };
+  window.speechSynthesis.speak(u);
+}
+
 async function speakEgyptian(text) {
   if (!text) return;
   if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
@@ -802,7 +858,7 @@ async function speakEgyptian(text) {
 
   const key = getApiKey();
   const mode = getConnMode();
-  const useDirect = mode === 'direct' || (mode === 'auto' && key);
+  const useDirect = mode === 'direct' && Boolean(key);
   const url = useDirect
     ? 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent'
     : `${getProxyUrl()}/?model=gemini-2.5-flash-preview-tts`;
@@ -818,7 +874,8 @@ async function speakEgyptian(text) {
         contents: [{ parts: [{ text: `اقرأ الجملة التالية بصوت بشري طبيعي بلهجة مصرية قاهرية واضحة:\n${text}` }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } } }
       })
-    }, 14000);
+    }, 12000);
+    if (!res.ok) throw new Error('TTS HTTP ' + res.status);
     const data = await res.json();
     const part = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
     if (!part) throw new Error('No audio');
@@ -827,8 +884,7 @@ async function speakEgyptian(text) {
     state.currentAudio.onended = () => { els.speakBtn.textContent = 'استماع بالمصري'; };
     await state.currentAudio.play();
   } catch {
-    els.speakBtn.textContent = 'استماع بالمصري';
-    toast('تعذر تشغيل الصوت — تأكد من الاتصال');
+    speakBrowserFallback(text);
   }
 }
 
