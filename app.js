@@ -714,7 +714,31 @@ function renderResult(bundle, idx = 0) {
     </div>` : ''}
 
     ${r.tip_eg ? `<div class="summary-box" style="border-right-color:var(--amber);background:rgba(245,158,11,0.08);"><strong>نصيحة:</strong> ${r.tip_eg}</div>` : ''}
+
+    <div class="qa-box">
+      <div class="qa-head">
+        <div class="section-title">اسأل المساعد عن هذا المنتج (صوت أو كتابة)</div>
+      </div>
+      <div class="qa-chips">
+        <button class="qa-chip" type="button" onclick="sendQuickQa('يستاهل سعره في مصر ولا لأ؟')">يستاهل سعره؟</button>
+        <button class="qa-chip" type="button" onclick="sendQuickQa('إيه أفضل بديل ليه في نفس الفئة السعرية؟')">أفضل بديل ليه؟</button>
+        <button class="qa-chip" type="button" onclick="sendQuickQa('إيه أبرز عيوبه في الاستخدام اليومي؟')">عيوبه في الاستخدام؟</button>
+      </div>
+      <div class="qa-messages" id="qaMessages"></div>
+      <div class="qa-input-row">
+        <button class="mic-btn" id="qaMicBtn" type="button" onclick="toggleQaMic()" title="تحدث بالمصري">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+        </button>
+        <input type="text" id="qaInput" class="field" placeholder="اسأل أي سؤال عن المنتج..." onkeydown="if(event.key==='Enter') sendQaInput()" />
+        <button class="btn primary small" id="qaSendBtn" type="button" onclick="sendQaInput()">إرسال</button>
+      </div>
+    </div>
   `;
+  renderQaMessages(r);
 }
 
 function renderHistory() {
@@ -852,3 +876,177 @@ function toast(msg) {
 
 refreshSettingsUI();
 loadSavedHistory();
+
+
+// ================================================================
+// 7. Interactive Product Q&A (Voice Mic + Text + Egyptian AI Reply)
+// ================================================================
+let qaRecognition = null;
+let qaBusy = false;
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+function getCurrentResultItem() {
+  return state.currentBundle?.items?.[state.activeItemIdx] || null;
+}
+
+function renderQaMessages(item) {
+  const box = document.getElementById('qaMessages');
+  if (!box || !item) return;
+  const chat = item._chat || [];
+  if (!chat.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = chat.map((m, i) => {
+    if (m.role === 'user') {
+      return `<div class="qa-msg user">${escapeHtml(m.text)}</div>`;
+    }
+    return `<div class="qa-msg ai">${escapeHtml(m.text)}<div class="qa-msg-foot"><button class="qa-replay" type="button" onclick="replayQaVoice(${i})">🔊 سماع الرد</button></div></div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+window.replayQaVoice = function (msgIdx) {
+  const item = getCurrentResultItem();
+  const msg = item?._chat?.[msgIdx];
+  if (msg?.text) speakEgyptian(msg.text);
+};
+
+window.sendQuickQa = function (qText) {
+  const input = document.getElementById('qaInput');
+  if (input) input.value = qText;
+  window.sendQaInput();
+};
+
+window.sendQaInput = async function () {
+  if (qaBusy) return;
+  const item = getCurrentResultItem();
+  const input = document.getElementById('qaInput');
+  const sendBtn = document.getElementById('qaSendBtn');
+  if (!item || !input) return;
+
+  const question = input.value.trim();
+  if (!question) return toast('اكتب سؤالك أو اضغط المايك واتكلم');
+
+  input.value = '';
+  item._chat = item._chat || [];
+  item._chat.push({ role: 'user', text: question });
+  renderQaMessages(item);
+
+  qaBusy = true;
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '...'; }
+
+  try {
+    const reply = await askProductFollowUp(item, question);
+    item._chat.push({ role: 'ai', text: reply });
+    saveHistoryToStorage();
+    renderQaMessages(item);
+    // Automatically reply with Egyptian AI Voice!
+    speakEgyptian(reply);
+  } catch (err) {
+    toast(err.message || 'تعذر الرد على السؤال — تأكد من الإنترنت');
+  } finally {
+    qaBusy = false;
+    if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'إرسال'; }
+  }
+};
+
+async function askProductFollowUp(item, question) {
+  const persona = els.personaSelect.value;
+  const tone = persona === 'witty'
+    ? 'رد بالعامية المصرية المرحة والذكية كأنك صديق خبير في السوق المصري.'
+    : 'رد بالعامية المصرية المهذبة الواضحة والعملية المناسبة للعرض أمام لجنة دكاترة هندسة.';
+
+  const historyText = (item._chat || [])
+    .slice(-6, -1)
+    .map((m) => (m.role === 'user' ? `المستخدم: ${m.text}` : `المساعد: ${m.text}`))
+    .join('\n');
+
+  const prompt = `أنت مساعد ذكي خبير في المنتجات والتكنولوجيا في السوق المصري.
+المستخدم فحص المنتج ده بالكاميرا وبيسألك سؤال متابعة عنه:
+- الاسم: ${item.ar_name} (${item.en_name})
+- التصنيف: ${item.category}
+- السعر في مصر: جديد ${item.price_new_egp || 'غير محدد'} | مستعمل ${item.price_used_egp || '—'}
+- المواصفات: ${JSON.stringify(item.specs || {})}
+- المميزات: ${(item.pros || []).join('، ')}
+- العيوب: ${(item.cons || []).join('، ')}
+
+${historyText ? `المحادثة السابقة:\n${historyText}\n` : ''}
+سؤال المستخدم الحالي: "${question}"
+
+التعليمات:
+1. ${tone}
+2. اديله إجابة حقيقية ومفيدة ومباشرة في 2 إلى 4 جمل بس (بدون رموز ماركداون أو نجوم ** عشان هتتقرأ بالصوت).
+3. لو سأل عن السعر أو البدائل أو الأداء، جاوب بواقعية السوق المصري.`;
+
+  const mode = getConnMode();
+  const engine = getEngine();
+  const proxyUrl = getProxyUrl();
+  const apiKey = getApiKey();
+  const model = getModel();
+
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.35 }
+  };
+
+  const url = mode === 'direct' && apiKey
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+    : `${proxyUrl}/?engine=${encodeURIComponent(engine)}&model=${encodeURIComponent(model)}`;
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (mode === 'direct' && apiKey) headers['x-goog-api-key'] = apiKey;
+
+  const res = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(payload) }, 14000);
+  const raw = await res.text();
+  if (!res.ok) throw new Error(`خطأ HTTP ${res.status}`);
+
+  const json = JSON.parse(raw);
+  const text = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join(' ').trim();
+  if (!text) throw new Error('لم يصل رد من المساعد');
+  return text.replace(/[*#_\`]/g, '').trim();
+}
+
+window.toggleQaMic = function () {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = document.getElementById('qaMicBtn');
+  const input = document.getElementById('qaInput');
+  if (!SR) return toast('المتصفح لا يدعم المايك — اكتب سؤالك في الخانة');
+
+  if (qaRecognition) {
+    try { qaRecognition.stop(); } catch {}
+    qaRecognition = null;
+    micBtn?.classList.remove('listening');
+    return;
+  }
+
+  const rec = new SR();
+  rec.lang = 'ar-EG';
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  qaRecognition = rec;
+
+  rec.onstart = () => {
+    micBtn?.classList.add('listening');
+    toast('اتكلم دلوقتي بالمصري...');
+  };
+  rec.onresult = (ev) => {
+    const transcript = ev.results?.[0]?.[0]?.transcript || '';
+    if (transcript && input) {
+      input.value = transcript;
+      window.sendQaInput();
+    }
+  };
+  rec.onerror = (ev) => {
+    if (ev.error === 'not-allowed') toast('اسمح بصلاحية المايك من علامة القفل 🔒 جنب الرابط');
+    else toast('مسمعتش كويس — جرب تتكلم تاني');
+  };
+  rec.onend = () => {
+    qaRecognition = null;
+    micBtn?.classList.remove('listening');
+  };
+  rec.start();
+};
