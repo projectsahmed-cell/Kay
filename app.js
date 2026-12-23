@@ -224,7 +224,11 @@ async function boot() {
     els.modelDot.className = 'status-dot loading';
     els.modelStatusText.textContent = 'Loading Vision Net...';
     await tf.ready();
-    state.model = await cocoSsd.load({ base: 'mobilenet_v2' });
+    try {
+      state.model = await cocoSsd.load({ modelUrl: './vendor/model/model.json' });
+    } catch {
+      state.model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+    }
     els.modelDot.className = 'status-dot ready';
     els.modelStatusText.textContent = 'Vision v7 Ready';
     showToast('النظام جاهز! تقدر تضيف صور الدكاترة من أيقونة VIP الذهبية فوق');
