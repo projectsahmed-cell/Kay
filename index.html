@@ -4,12 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION LITE v8.1 — Fast AI Camera Scanner</title>
+  <title>ROVER VISION LITE v8.2 — Fast AI Camera Scanner</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Lightweight Header -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">
@@ -19,8 +18,8 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.1</small></h1>
-        <p class="brand-sub">سريع • خفيف للأندرويد • متصل بـ ESP32-CAM و Gemini AI</p>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.2</small></h1>
+        <p class="brand-sub">سريع • خفيف للأندرويد • ESP32-CAM & Gemini AI</p>
       </div>
     </div>
 
@@ -36,7 +35,6 @@
     </div>
   </header>
 
-  <!-- Main Two-Column Lightweight Grid -->
   <main class="container">
     <!-- Camera & Capture Panel -->
     <section class="card">
@@ -44,11 +42,10 @@
         <div class="tabs">
           <button class="tab active" data-source="esp">ESP32-CAM</button>
           <button class="tab" data-source="webcam">كاميرا الجهاز</button>
-          <button class="tab" data-source="photo">رفع صورة</button>
+          <button class="tab" data-source="photo">رفع / تصوير</button>
         </div>
       </div>
 
-      <!-- Source Bar -->
       <div class="source-bar">
         <div class="ctrl-row" id="espCtrl">
           <select id="espModeSelect" class="field small-select">
@@ -61,19 +58,26 @@
         </div>
 
         <div class="ctrl-row hidden" id="webcamCtrl">
+          <select id="camFacingSelect" class="field small-select">
+            <option value="environment">الكاميرا الخلفية</option>
+            <option value="user">الكاميرا الأمامية</option>
+          </select>
           <button class="btn primary" id="startCamBtn">تشغيل الكاميرا</button>
           <button class="btn danger hidden" id="stopCamBtn">إيقاف</button>
         </div>
 
         <div class="ctrl-row hidden" id="photoCtrl">
-          <label class="btn primary" style="cursor:pointer;">
-            اختيار صورة وفحصها
+          <label class="btn primary" style="cursor:pointer;flex:1;">
+            تصوير مباشر بالكاميرا
+            <input type="file" id="nativeCamInput" accept="image/*" capture="environment" hidden />
+          </label>
+          <label class="btn ghost" style="cursor:pointer;flex:1;">
+            اختيار صورة من المعرض
             <input type="file" id="photoInput" accept="image/*" hidden />
           </label>
         </div>
       </div>
 
-      <!-- Viewport -->
       <div class="viewport" id="viewport">
         <div class="empty-view" id="emptyView">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -81,7 +85,7 @@
             <circle cx="12" cy="13" r="3"/>
           </svg>
           <h3>الكاميرا في وضع الاستعداد</h3>
-          <p>اشبك على واي فاي الكاميرا واضغط <strong>اتصال</strong> لسحب الـ Frameshots من <code class="ltr">192.168.5.1</code></p>
+          <p>وصّل كاميرا <code class="ltr">192.168.5.1</code> أو افتح <strong>كاميرا الجهاز</strong> أو اختار <strong>رفع / تصوير</strong>.</p>
         </div>
 
         <img id="espImg" crossorigin="anonymous" alt="ESP32-CAM Frame" class="media hidden" />
@@ -90,13 +94,13 @@
 
         <div class="scan-loader hidden" id="scanLoader">
           <div class="spinner"></div>
-          <span>جاري تحليل الصورة عبر Gemini AI...</span>
+          <span id="loaderMsg">جاري تحليل الصورة... (0ث)</span>
+          <button class="btn danger small" id="cancelScanBtn" type="button">إلغاء الفحص</button>
         </div>
 
         <div class="alert-bar hidden" id="alertBar"></div>
       </div>
 
-      <!-- Action Footer -->
       <div class="card-foot">
         <button class="btn analyze-btn" id="analyzeBtn" disabled>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
@@ -129,21 +133,21 @@
 
       <div class="result-body" id="resultBody">
         <div class="result-empty">
-          <p>بمجرد الاتصال بالكاميرا، اضغط <strong>تحليل الصورة الآن</strong> (أو فعّل الفحص التلقائي) لعرض كامل تفاصيل الجهاز وأسعاره في مصر هنا فوراً.</p>
+          <p>اضغط <strong>تحليل الصورة الآن</strong> لعرض كامل تفاصيل الجهاز وأسعاره في مصر هنا في ثوانٍ.</p>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Compact History Archive -->
+  <!-- Saved History Archive (Persisted in localStorage) -->
   <section class="card history-card">
     <div class="card-head">
       <div>
-        <h2>سجل العناصر المفحوصة (<span id="logCount">0</span>)</h2>
+        <h2>السجل المحفوظ على الجهاز (<span id="logCount">0</span>)</h2>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn ghost small" id="exportCsvBtn">تصدير CSV</button>
-        <button class="btn danger small" id="clearLogBtn">مسح</button>
+        <button class="btn danger small" id="clearLogBtn">مسح السجل</button>
       </div>
     </div>
     <div class="table-wrap">
@@ -164,17 +168,32 @@
     </div>
   </section>
 
-  <!-- Lightweight API Settings Modal -->
+  <!-- Settings & Diagnostics Modal -->
   <div class="modal-bg hidden" id="settingsModal">
     <div class="modal">
       <div class="modal-head">
-        <h3>إعدادات الذكاء الاصطناعي (Gemini API المجاني)</h3>
+        <h3>إعدادات الذكاء الاصطناعي والاتصال</h3>
         <button class="close-btn" id="closeSettingsBtn">✕</button>
       </div>
       <div class="modal-body">
-        <p class="hint" style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);padding:9px 11px;border-radius:8px;color:#6ee7b7;">
-          ✓ مفتاح الذكاء الاصطناعي محمي ومخفي تلقائياً عبر <strong>Cloudflare Worker Proxy</strong> — لا حاجة لإدخال أي مفاتيح.
-        </p>
+        <div class="form-group">
+          <label>طريقة الاتصال بـ Gemini AI</label>
+          <select id="connModeSelect" class="field full">
+            <option value="auto">ذكي تلقائي (Cloudflare Proxy ثم المباشر لو بطيء/محجوب)</option>
+            <option value="direct">مباشر بمفتاح Gemini (الأسرع في مصر — 2 ثانية)</option>
+            <option value="proxy">عبر Cloudflare Worker Proxy فقط (مخفي)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>رابط Cloudflare Worker Proxy</label>
+          <input type="text" id="proxyUrlInput" class="field full ltr" value="https://rover-ai.projecsahmed.workers.dev" />
+        </div>
+
+        <div class="form-group">
+          <label>مفتاح Gemini API (احتياطي / مباشر — يُحفظ على جهازك فقط)</label>
+          <input type="password" id="apiKeyInput" class="field full ltr" placeholder="AIzaSy..." />
+        </div>
 
         <div class="form-group">
           <label>الموديل (Model)</label>
@@ -186,8 +205,8 @@
 
         <div class="form-group">
           <label class="chk-pill" style="width:100%;justify-content:flex-start;">
-            <input type="checkbox" id="groundingChk" checked />
-            <span>تفعيل البحث المباشر في Google للتحقق من الأسعار والمواصفات</span>
+            <input type="checkbox" id="groundingChk" />
+            <span>تفعيل بحث Google الحي (أدق للأسعار لكنه أبطأ 5-10 ثواني)</span>
           </label>
         </div>
 
@@ -198,12 +217,14 @@
           </label>
         </div>
 
+        <div id="testResultBox" class="hint hidden" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);"></div>
+
         <div class="modal-actions">
-          <button class="btn primary" id="saveSettingsBtn">حفظ الإعدادات</button>
+          <button class="btn primary" id="saveSettingsBtn">حفظ</button>
+          <button class="btn ghost" id="testConnBtn" type="button">اختبار الاتصال الآن</button>
         </div>
       </div>
     </div>
-  </div>
   </div>
 
   <div class="toast hidden" id="toast"></div>

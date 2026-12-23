@@ -1,9 +1,10 @@
 // ================================================================
-// ROVER VISION LITE v8.1 — Secure Cloudflare Proxy + ESP32-CAM
-// Zero Hardcoded API Keys • Zero TensorFlow.js • Ultra-Fast Android
+// ROVER VISION LITE v8.2 — Fast, Timeout-Safe & Persistent History
+// Supports Cloudflare Proxy + Direct Fallback + Native Mobile Cam
 // ================================================================
 
-const WORKER_PROXY_URL = 'https://rover-ai.projecsahmed.workers.dev';
+const DEFAULT_PROXY = 'https://rover-ai.projecsahmed.workers.dev';
+const HISTORY_STORAGE_KEY = 'rover_lite_history_v1';
 
 const state = {
   source: 'esp',
@@ -15,6 +16,8 @@ const state = {
   streamObj: null,
 
   isAnalyzing: false,
+  activeAbort: null,
+  loaderTick: null,
   autoScanTimer: null,
   lastFrameSig: null,
 
@@ -41,8 +44,11 @@ const els = {
   espUrlInput: document.getElementById('espUrlInput'),
   connectEspBtn: document.getElementById('connectEspBtn'),
   disconnectEspBtn: document.getElementById('disconnectEspBtn'),
+
+  camFacingSelect: document.getElementById('camFacingSelect'),
   startCamBtn: document.getElementById('startCamBtn'),
   stopCamBtn: document.getElementById('stopCamBtn'),
+  nativeCamInput: document.getElementById('nativeCamInput'),
   photoInput: document.getElementById('photoInput'),
 
   emptyView: document.getElementById('emptyView'),
@@ -50,6 +56,8 @@ const els = {
   camVideo: document.getElementById('camVideo'),
   photoImg: document.getElementById('photoImg'),
   scanLoader: document.getElementById('scanLoader'),
+  loaderMsg: document.getElementById('loaderMsg'),
+  cancelScanBtn: document.getElementById('cancelScanBtn'),
   alertBar: document.getElementById('alertBar'),
 
   analyzeBtn: document.getElementById('analyzeBtn'),
@@ -66,42 +74,159 @@ const els = {
 
   settingsModal: document.getElementById('settingsModal'),
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+  connModeSelect: document.getElementById('connModeSelect'),
+  proxyUrlInput: document.getElementById('proxyUrlInput'),
+  apiKeyInput: document.getElementById('apiKeyInput'),
   modelSelect: document.getElementById('modelSelect'),
   groundingChk: document.getElementById('groundingChk'),
   autoVoiceChk: document.getElementById('autoVoiceChk'),
+  testResultBox: document.getElementById('testResultBox'),
   saveSettingsBtn: document.getElementById('saveSettingsBtn'),
+  testConnBtn: document.getElementById('testConnBtn'),
   toast: document.getElementById('toast')
 };
 
 // ================================================================
-// 1. Settings (Proxy Active Automatically — No API Key Required)
+// 1. Settings, Persistence & Fast Timeout Fetch
 // ================================================================
+function getConnMode() { return localStorage.getItem('rover_conn_mode') || 'auto'; }
+function getProxyUrl() { return (localStorage.getItem('rover_proxy_url') || DEFAULT_PROXY).trim().replace(/\/$/, ''); }
+function getApiKey() { return (localStorage.getItem('rover_gemini_key') || '').trim(); }
 function getModel() { return localStorage.getItem('rover_gemini_model') || 'gemini-2.5-flash'; }
-function isGroundingOn() { return localStorage.getItem('rover_grounding') !== 'false'; }
+function isGroundingOn() { return localStorage.getItem('rover_grounding') === 'true'; } // OFF by default for 2-3s speed!
 function isAutoVoiceOn() { return localStorage.getItem('rover_auto_voice') === 'true'; }
 
 function refreshSettingsUI() {
-  if (els.modelSelect) els.modelSelect.value = getModel();
-  if (els.groundingChk) els.groundingChk.checked = isGroundingOn();
-  if (els.autoVoiceChk) els.autoVoiceChk.checked = isAutoVoiceOn();
-  if (els.keyIndicator) els.keyIndicator.classList.add('ok');
+  els.connModeSelect.value = getConnMode();
+  els.proxyUrlInput.value = getProxyUrl();
+  els.apiKeyInput.value = getApiKey();
+  els.modelSelect.value = getModel();
+  els.groundingChk.checked = isGroundingOn();
+  els.autoVoiceChk.checked = isAutoVoiceOn();
+  els.keyIndicator.classList.toggle('ok', Boolean(getApiKey() || getProxyUrl()));
 }
 
-els.settingsBtn?.addEventListener('click', () => { refreshSettingsUI(); els.settingsModal.classList.remove('hidden'); });
-els.closeSettingsBtn?.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
-els.settingsModal?.addEventListener('click', (e) => { if (e.target === els.settingsModal) els.settingsModal.classList.add('hidden'); });
+function loadSavedHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(arr)) state.history = arr;
+  } catch { state.history = []; }
+  renderHistory();
+  if (state.history.length > 0) {
+    state.currentBundle = state.history[0];
+    renderResult(state.history[0], 0);
+  }
+}
 
-els.saveSettingsBtn?.addEventListener('click', () => {
-  if (els.modelSelect) localStorage.setItem('rover_gemini_model', els.modelSelect.value);
-  if (els.groundingChk) localStorage.setItem('rover_grounding', String(els.groundingChk.checked));
-  if (els.autoVoiceChk) localStorage.setItem('rover_auto_voice', String(els.autoVoiceChk.checked));
+function saveHistoryToStorage() {
+  try {
+    const trimmed = state.history.slice(0, 20);
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // If quota is tight, store fewer items
+    try { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(state.history.slice(0, 8))); } catch {}
+  }
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000, externalSignal = null) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new Error('TIMEOUT')), timeoutMs);
+  const onExtAbort = () => ctrl.abort(new Error('CANCELLED'));
+  if (externalSignal) externalSignal.addEventListener('abort', onExtAbort, { once: true });
+
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } catch (err) {
+    if (ctrl.signal.reason?.message === 'CANCELLED') throw new Error('CANCELLED');
+    if (ctrl.signal.reason?.message === 'TIMEOUT' || err.name === 'AbortError') throw new Error('TIMEOUT');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+  }
+}
+
+els.settingsBtn.addEventListener('click', () => {
+  refreshSettingsUI();
+  els.testResultBox.classList.add('hidden');
+  els.settingsModal.classList.remove('hidden');
+});
+els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
+els.settingsModal.addEventListener('click', (e) => { if (e.target === els.settingsModal) els.settingsModal.classList.add('hidden'); });
+
+els.saveSettingsBtn.addEventListener('click', () => {
+  localStorage.setItem('rover_conn_mode', els.connModeSelect.value);
+  const p = els.proxyUrlInput.value.trim();
+  if (p) localStorage.setItem('rover_proxy_url', p); else localStorage.removeItem('rover_proxy_url');
+  const k = els.apiKeyInput.value.trim();
+  if (k) localStorage.setItem('rover_gemini_key', k); else localStorage.removeItem('rover_gemini_key');
+  localStorage.setItem('rover_gemini_model', els.modelSelect.value);
+  localStorage.setItem('rover_grounding', String(els.groundingChk.checked));
+  localStorage.setItem('rover_auto_voice', String(els.autoVoiceChk.checked));
   refreshSettingsUI();
   els.settingsModal.classList.add('hidden');
   toast('تم حفظ الإعدادات بنجاح');
 });
 
+// Live Connection Diagnostic Test
+els.testConnBtn.addEventListener('click', async () => {
+  const box = els.testResultBox;
+  box.classList.remove('hidden');
+  box.style.color = '#38bdf8';
+  box.textContent = 'جاري اختبار الاتصال بالسيرفر...';
+
+  const proxyUrl = els.proxyUrlInput.value.trim().replace(/\/$/, '') || DEFAULT_PROXY;
+  const apiKey = els.apiKeyInput.value.trim();
+  const mode = els.connModeSelect.value;
+
+  const lines = [];
+  if (mode !== 'direct') {
+    const t0 = Date.now();
+    try {
+      const r = await fetchWithTimeout(`${proxyUrl}/?model=gemini-2.5-flash`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'Say OK' }] }] })
+      }, 9000);
+      const txt = await r.text();
+      if (r.ok && txt.includes('candidates')) {
+        lines.push(`✓ Cloudflare Proxy شغال وممتاز (${Date.now() - t0}ms)`);
+      } else {
+        lines.push(`✗ Cloudflare رد بخطأ HTTP ${r.status}: ${txt.slice(0, 120)}`);
+      }
+    } catch (e) {
+      lines.push(`✗ Cloudflare فشل (${e.message === 'TIMEOUT' ? 'انتهت المهلة — workers.dev بطيء/محجوب على شبكتك' : e.message})`);
+    }
+  }
+
+  if (apiKey) {
+    const t1 = Date.now();
+    try {
+      const r = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'Say OK' }] }] })
+      }, 9000);
+      const txt = await r.text();
+      if (r.ok && txt.includes('candidates')) {
+        lines.push(`✓ الاتصال المباشر بـ Gemini شغال (${Date.now() - t1}ms)`);
+      } else {
+        lines.push(`✗ المفتاح المباشر رد بـ HTTP ${r.status}: ${txt.slice(0, 100)}`);
+      }
+    } catch (e) {
+      lines.push(`✗ الاتصال المباشر فشل: ${e.message}`);
+    }
+  } else if (mode === 'direct') {
+    lines.push('✗ اخترت الاتصال المباشر لكن خانة مفتاح Gemini فاضية!');
+  }
+
+  box.style.color = lines.some((l) => l.startsWith('✓')) ? '#6ee7b7' : '#fca5a5';
+  box.innerHTML = lines.join('<br/>');
+});
+
 // ================================================================
-// 2. Source Switching & Lightweight Camera Feed
+// 2. Source Switching & Fixed Android Camera
 // ================================================================
 els.tabs.forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -183,9 +308,7 @@ els.connectEspBtn.addEventListener('click', () => {
       setStatus('متصل بـ ESP32-CAM', 'online');
       toast('تم الاتصال بالكاميرا! اضغط تحليل الصورة الآن');
     }
-    if (state.espMode === 'capture') {
-      state.espTimer = setTimeout(fetchNextEspFrame, 900);
-    }
+    if (state.espMode === 'capture') state.espTimer = setTimeout(fetchNextEspFrame, 900);
   };
 
   els.espImg.onerror = () => {
@@ -196,36 +319,60 @@ els.connectEspBtn.addEventListener('click', () => {
     }
     stopAll();
     setStatus('فشل الاتصال', 'error');
-    showAlert('تعذر الاتصال بـ 192.168.5.1 — تأكد إن الجهاز شابك على واي فاي الكاميرا');
+    showAlert('تعذر الاتصال بـ 192.168.5.1 — تأكد إن الموبايل شابك على واي فاي الكاميرا');
   };
 
   const sep = url.includes('?') ? '&' : '?';
   els.espImg.src = state.espMode === 'capture' ? `${url}${sep}t=${Date.now()}` : url;
 });
-
 els.disconnectEspBtn.addEventListener('click', stopAll);
 
-els.startCamBtn.addEventListener('click', async () => {
+// Built-in Camera with robust Android fallback + clear error reason
+async function startDeviceCamera() {
   stopAll();
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    state.streamObj = stream;
-    els.camVideo.srcObject = stream;
-    await els.camVideo.play();
-    els.emptyView.classList.add('hidden');
-    els.camVideo.classList.remove('hidden');
-    els.startCamBtn.classList.add('hidden');
-    els.stopCamBtn.classList.remove('hidden');
-    els.analyzeBtn.disabled = false;
-    setStatus('الكاميرا تعمل', 'online');
-  } catch {
-    showAlert('تعذر فتح كاميرا الجهاز — تأكد من الصلاحيات');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showAlert('المتصفح يمنع الكاميرا على روابط HTTP — استخدم HTTPS أو localhost أو تاب "رفع / تصوير"');
+    return;
   }
-});
+
+  const facing = els.camFacingSelect?.value || 'environment';
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false });
+  } catch (e1) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    } catch (e2) {
+      const name = e2.name || e1.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        showAlert('صلاحية الكاميرا مرفوضة في المتصفح — اضغط علامة القفل 🔒 جنب الرابط واسمح بالكاميرا، أو استخدم زر "تصوير مباشر" في تاب رفع/تصوير');
+      } else if (name === 'NotReadableError') {
+        showAlert('الكاميرا مستخدمة حالياً في تطبيق تاني (اقفل التطبيقات اللي فاتحة الكاميرا وجرب تاني)');
+      } else {
+        showAlert(`تعذر فتح الكاميرا (${name || e2.message}) — جرب زر "تصوير مباشر" في تاب رفع/تصوير`);
+      }
+      return;
+    }
+  }
+
+  state.streamObj = stream;
+  els.camVideo.srcObject = stream;
+  await els.camVideo.play();
+  els.emptyView.classList.add('hidden');
+  els.camVideo.classList.remove('hidden');
+  els.startCamBtn.classList.add('hidden');
+  els.stopCamBtn.classList.remove('hidden');
+  els.analyzeBtn.disabled = false;
+  setStatus('الكاميرا تعمل', 'online');
+}
+
+els.startCamBtn.addEventListener('click', startDeviceCamera);
+els.camFacingSelect?.addEventListener('change', () => { if (state.streamObj) startDeviceCamera(); });
 els.stopCamBtn.addEventListener('click', stopAll);
 
-els.photoInput.addEventListener('change', (e) => {
-  const f = e.target.files[0];
+// Handle both Gallery Upload & Native Android Camera Capture
+function handlePhotoSelection(e) {
+  const f = e.target.files?.[0];
   if (!f) return;
   stopAll();
   const reader = new FileReader();
@@ -241,10 +388,12 @@ els.photoInput.addEventListener('change', (e) => {
   };
   reader.readAsDataURL(f);
   e.target.value = '';
-});
+}
+els.photoInput.addEventListener('change', handlePhotoSelection);
+els.nativeCamInput?.addEventListener('change', handlePhotoSelection);
 
 // ================================================================
-// 3. Ultra-Light Frame Capture & Change Detection (~0% CPU)
+// 3. Fast Frame Capture & Change Detection
 // ================================================================
 function getActiveMedia() {
   if (state.source === 'esp' && state.espConnected && els.espImg.naturalWidth > 0) return els.espImg;
@@ -253,7 +402,7 @@ function getActiveMedia() {
   return null;
 }
 
-function captureJpeg(el, maxDim = 960) {
+function captureJpeg(el, maxDim = 768, quality = 0.82) {
   const w = el.videoWidth || el.naturalWidth;
   const h = el.videoHeight || el.naturalHeight;
   const scale = Math.min(1, maxDim / Math.max(w, h));
@@ -261,7 +410,7 @@ function captureJpeg(el, maxDim = 960) {
   c.width = Math.round(w * scale);
   c.height = Math.round(h * scale);
   c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.88);
+  return c.toDataURL('image/jpeg', quality);
 }
 
 function getFrameSignature(el) {
@@ -301,71 +450,95 @@ els.autoScanChk.addEventListener('change', () => {
 });
 
 // ================================================================
-// 4. Secure Cloudflare Worker Proxy -> Gemini 2.5 Flash
+// 4. Smart Vision Request (Proxy + Auto Direct Fallback + Timeout)
 // ================================================================
 els.analyzeBtn.addEventListener('click', analyzeCurrentFrame);
+els.cancelScanBtn.addEventListener('click', () => {
+  if (state.activeAbort) state.activeAbort.abort();
+});
 
 async function analyzeCurrentFrame() {
   const media = getActiveMedia();
-  if (!media) return toast('وصّل الكاميرا أو ارفع صورة الأول');
+  if (!media) return toast('وصّل الكاميرا أو اختار صورة الأول');
 
-  let dataUrl;
+  let dataUrl, thumbUrl;
   try {
-    dataUrl = captureJpeg(media, 960);
+    // 768px JPEG = ~65KB -> uploads in <0.5s even on mobile 4G!
+    dataUrl = captureJpeg(media, 768, 0.82);
+    thumbUrl = captureJpeg(media, 180, 0.65);
     state.lastFrameSig = getFrameSignature(media);
   } catch {
-    showAlert('خطأ قراءة الصورة (CORS) — تأكد من فتح الموقع عبر localhost');
+    showAlert('خطأ قراءة الصورة (CORS) — افتح الموقع على localhost أو استخدم رفع/تصوير');
     return;
   }
 
   state.isAnalyzing = true;
+  state.activeAbort = new AbortController();
   els.analyzeBtn.disabled = true;
   els.scanLoader.classList.remove('hidden');
   hideAlert();
 
+  const startMs = Date.now();
+  els.loaderMsg.textContent = 'جاري تحليل الصورة... (0ث)';
+  clearInterval(state.loaderTick);
+  state.loaderTick = setInterval(() => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    els.loaderMsg.textContent = `جاري تحليل الصورة... (${sec}ث)`;
+  }, 500);
+
   try {
-    const bundle = await callGeminiViaProxy(dataUrl);
-    bundle.snapshot = dataUrl;
+    const bundle = await callGeminiSmart(dataUrl, state.activeAbort.signal);
+    bundle.snapshot = thumbUrl;
     bundle.time = new Date().toLocaleTimeString('en-US', { hour12: true });
     bundle.id = Date.now();
 
     state.currentBundle = bundle;
     state.activeItemIdx = 0;
     state.history.unshift(bundle);
+    saveHistoryToStorage();
     renderResult(bundle, 0);
     renderHistory();
 
-    const first = bundle.items[0];
-    if (isAutoVoiceOn() && first?.voice_eg) {
-      speakEgyptian(first.voice_eg);
+    // Auto-scroll to result on mobile screens
+    if (window.innerWidth <= 920) {
+      document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+
+    const first = bundle.items[0];
+    if (isAutoVoiceOn() && first?.voice_eg) speakEgyptian(first.voice_eg);
   } catch (err) {
-    console.error(err);
-    showAlert('تعذر الاتصال بسيرفر الذكاء الاصطناعي — تأكد إن الإنترنت (4G/Wi-Fi) شغال');
+    if (err.message === 'CANCELLED') {
+      toast('تم إلغاء الفحص');
+    } else {
+      console.error('AI Scan Failed:', err);
+      showAlert(err.message || 'تعذر التحليل — افتح الإعدادات واضغط "اختبار الاتصال الآن"');
+    }
   } finally {
+    clearInterval(state.loaderTick);
     state.isAnalyzing = false;
+    state.activeAbort = null;
     els.analyzeBtn.disabled = false;
     els.scanLoader.classList.add('hidden');
   }
 }
 
-async function callGeminiViaProxy(dataUrl) {
+async function callGeminiSmart(dataUrl, cancelSignal) {
   const base64 = dataUrl.split(',')[1];
   const persona = els.personaSelect.value;
   const toneRule =
     persona === 'witty'
-      ? 'اكتب voice_eg بالعامية المصرية المرحة والودودة (ممكن هزار خفيف لو مفاتيح أو نضارة أو مج) في جملتين.'
-      : 'اكتب voice_eg بالعربية المصرية المهذبة الرسمية المناسبة للعرض أمام لجنة دكاترة الهندسة في جملتين.';
+      ? 'اكتب voice_eg بالعامية المصرية المرحة والودودة في جملتين.'
+      : 'اكتب voice_eg بالعربية المصرية المهذبة الرسمية المناسبة للجنة الهندسة في جملتين.';
 
-  const prompt = `أنت نظام رؤية حاسوبية ذكي لمشروع هندسي في مصر.
-افحص الصورة بعناية وحدد كل العناصر الواضحة فيها (بحد أقصى 4 عناصر مرتبة من الأهم).
-قواعد صارمة للدقة:
-1. فرّق بدقة بين التابلت (شاشة مسطحة 7-13 بوصة بدون كيبورد ملتصق)، والموبايل (<7 بوصة)، واللاب توب (بكيبورد مدمج).
-2. تعرّف على كل شيء بدقة: موبايلات، لابات، تابلت، ماوس، كيبورد، نضارات، مفاتيح، ساعات، سماعات، قطع إلكترونيات (Arduino/ESP32/Raspberry Pi)، أو أشخاص.
-3. إذا كانت الصورة ضلمة أو مهزوزة جداً أو غير مفهومة (ثقة أقل من 45%): لا تخمّن! أرجع عنصراً واحداً نوعه "unknown" واسمه "تعذر التعرف على هذا العنصر".
+  const prompt = `أنت نظام رؤية حاسوبية ذكي في مصر.
+افحص الصورة وحدد العناصر الواضحة فيها (بحد أقصى 4 عناصر مرتبة من الأهم).
+قواعد الدقة:
+1. فرّق بدقة بين التابلت (7-13 بوصة بدون كيبورد)، الموبايل (<7 بوصة)، واللاب توب.
+2. حدد الماركة والموديل بأعلى دقة ممكنة (موبايلات، لابات، تابلت، نضارات، مفاتيح، قطع إلكترونيات، بشر).
+3. لو الصورة ضلمة أو مهزوزة تماماً (ثقة أقل من 45%): أرجع نوع "unknown" واسم "تعذر التعرف على هذا العنصر".
 4. ${toneRule}
 
-أرجع JSON خام فقط بدون أي نص خارجه بهذا الشكل:
+أرجع JSON خام فقط:
 {
   "items": [
     {
@@ -376,59 +549,97 @@ async function callGeminiViaProxy(dataUrl) {
       "confidence": 90,
       "description_ar": "وصف دقيق في جملتين بالعربية.",
       "voice_eg": "ملخص صوتي بالمصري في جملتين.",
-      "price_new_egp": "السعر التقريبي جديد في مصر بالجنيه (أو 'غير مطبق' للبشر/المجهول)",
-      "price_used_egp": "السعر مستعمل في مصر (أو '—')",
-      "specs": {
-        "المواصفة 1": "القيمة",
-        "المواصفة 2": "القيمة",
-        "المواصفة 3": "القيمة",
-        "المواصفة 4": "القيمة"
-      },
+      "price_new_egp": "متوسط السعر جديد في مصر بالجنيه (أو 'غير مطبق')",
+      "price_used_egp": "متوسط السعر مستعمل في مصر (أو '—')",
+      "specs": { "المواصفة 1": "القيمة", "المواصفة 2": "القيمة", "المواصفة 3": "القيمة", "المواصفة 4": "القيمة" },
       "pros": ["ميزة 1", "ميزة 2"],
-      "cons": ["عيب أو ملاحظة 1"],
+      "cons": ["ملاحظة 1"],
       "places_egypt": ["أشهر مكان بيع في مصر 1", "مكان 2"],
-      "tip_eg": "نصيحة سريعة قبل الشراء أو الاستخدام في مصر.",
-      "search_query": "Short English search query for Egypt stores"
+      "tip_eg": "نصيحة سريعة في مصر.",
+      "search_query": "Short English search query"
     }
   ]
 }`;
 
   const model = getModel();
-  const attempts = isGroundingOn()
-    ? [{ model, grounded: true }, { model, grounded: false }]
-    : [{ model, grounded: false }];
+  const mode = getConnMode();
+  const proxyUrl = getProxyUrl();
+  const apiKey = getApiKey();
+  const useGrounding = isGroundingOn();
 
-  let lastErr = null;
-  for (const att of attempts) {
-    try {
-      const payload = {
-        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
-        generationConfig: { temperature: persona === 'witty' ? 0.3 : 0.15 }
-      };
-      if (att.grounded) payload.tools = [{ google_search: {} }];
-      else payload.generationConfig.responseMimeType = 'application/json';
+  const payload = {
+    contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
+    generationConfig: { temperature: persona === 'witty' ? 0.3 : 0.15 }
+  };
+  if (useGrounding) payload.tools = [{ google_search: {} }];
+  else payload.generationConfig.responseMimeType = 'application/json';
 
-      const res = await fetch(`${WORKER_PROXY_URL}/?model=${encodeURIComponent(att.model)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) { lastErr = new Error(`Proxy HTTP ${res.status}`); continue; }
-      const json = await res.json();
-      const raw = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
-      const cleaned = raw.replace(/```json|```/gi, '').trim();
-      const s = cleaned.indexOf('{'), e = cleaned.lastIndexOf('}');
-      if (s === -1 || e === -1) throw new Error('Bad JSON');
-      const parsed = JSON.parse(cleaned.slice(s, e + 1));
-      if (!parsed.items?.length) throw new Error('Empty items');
-      return parsed;
-    } catch (e) { lastErr = e; }
+  // Build ordered routes so Egypt ISP throttling on workers.dev NEVER blocks the user!
+  const routes = [];
+  if (mode === 'direct') {
+    if (!apiKey) throw new Error('اخترت الاتصال المباشر — افتح الإعدادات وأضف مفتاح Gemini API');
+    routes.push({ kind: 'direct', timeout: 16000 });
+  } else if (mode === 'proxy') {
+    routes.push({ kind: 'proxy', timeout: 14000 });
+  } else {
+    // Auto mode: try Cloudflare Proxy with fast 8s timeout; if blocked/slow in Egypt, auto-fallback to direct key!
+    if (proxyUrl) routes.push({ kind: 'proxy', timeout: apiKey ? 8000 : 14000 });
+    if (apiKey) routes.push({ kind: 'direct', timeout: 15000 });
   }
-  throw lastErr || new Error('AI Proxy failed');
+
+  let lastReason = '';
+  for (const route of routes) {
+    try {
+      const url =
+        route.kind === 'proxy'
+          ? `${proxyUrl}/?model=${encodeURIComponent(model)}`
+          : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (route.kind === 'direct') headers['x-goog-api-key'] = apiKey;
+
+      const res = await fetchWithTimeout(url, { method: 'POST', headers, body: JSON.stringify(payload) }, route.timeout, cancelSignal);
+      const rawBody = await res.text();
+
+      if (!res.ok) {
+        if (rawBody.includes('API_KEY_INVALID') || rawBody.includes('API key not valid') || res.status === 400) {
+          lastReason = route.kind === 'proxy'
+            ? 'خطأ في مفتاح GEMINI_API_KEY داخل Cloudflare Worker (تأكد من إضافته كـ Secret وعمل Deploy)'
+            : 'مفتاح Gemini API غير صحيح — راجعه من الإعدادات';
+        } else if (res.status === 429) {
+          lastReason = 'تم الوصول للحد المجاني المؤقت — انتظر 20 ثانية وجرب تاني';
+        } else {
+          lastReason = `${route.kind === 'proxy' ? 'Cloudflare Proxy' : 'Gemini API'} خطأ HTTP ${res.status}`;
+        }
+        continue;
+      }
+
+      const json = JSON.parse(rawBody);
+      const rawText = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+      const cleaned = rawText.replace(/```json|```/gi, '').trim();
+      const s = cleaned.indexOf('{'), e = cleaned.lastIndexOf('}');
+      if (s === -1 || e === -1) { lastReason = 'الرد غير مكتمل من الذكاء الاصطناعي'; continue; }
+      const parsed = JSON.parse(cleaned.slice(s, e + 1));
+      if (!parsed.items?.length) { lastReason = 'لم يتم استخراج عناصر'; continue; }
+      return parsed;
+    } catch (err) {
+      if (err.message === 'CANCELLED') throw err;
+      if (err.message === 'TIMEOUT') {
+        lastReason = route.kind === 'proxy'
+          ? 'انتهت مهلة Cloudflare (workers.dev بطيء/محجوب على شبكتك) — افتح الإعدادات وضع مفتاح Gemini واختر "مباشر"!'
+          : 'الإنترنت بطيء جداً — انتهت مهلة الاتصال بـ Gemini';
+      } else {
+        lastReason = route.kind === 'proxy'
+          ? `فشل الاتصال بـ Cloudflare Worker (${err.message}) — جرب الوضع المباشر من الإعدادات`
+          : `فشل الاتصال بـ Gemini (${err.message})`;
+      }
+    }
+  }
+  throw new Error(lastReason || 'تعذر التحليل — اضغط "اختبار الاتصال" من الإعدادات');
 }
 
 // ================================================================
-// 5. Render Result Card & History
+// 5. Render Result Card & Saved History
 // ================================================================
 function buildStores(query, type) {
   if (!query || type === 'human' || type === 'unknown') return [];
@@ -541,10 +752,16 @@ window.openHistoryItem = function (id) {
   state.currentBundle = b;
   state.activeItemIdx = 0;
   renderResult(b, 0);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
-els.clearLogBtn.addEventListener('click', () => { state.history = []; renderHistory(); toast('تم مسح السجل'); });
+els.clearLogBtn.addEventListener('click', () => {
+  state.history = [];
+  localStorage.removeItem(HISTORY_STORAGE_KEY);
+  renderHistory();
+  toast('تم مسح السجل');
+});
+
 els.exportCsvBtn.addEventListener('click', () => {
   if (!state.history.length) return toast('السجل فارغ');
   const rows = [['Arabic Name', 'Model', 'Category', 'Egypt Price', 'Time']];
@@ -560,7 +777,7 @@ els.exportCsvBtn.addEventListener('click', () => {
 });
 
 // ================================================================
-// 6. On-Demand Egyptian AI Voice via Secure Cloudflare Proxy
+// 6. On-Demand Egyptian AI Voice (Proxy or Direct)
 // ================================================================
 function pcmToWavUrl(base64, mime = 'audio/L16;codec=pcm;rate=24000') {
   if (!/pcm|l16/i.test(mime)) return `data:${mime};base64,${base64}`;
@@ -583,16 +800,25 @@ async function speakEgyptian(text) {
   if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
   if (state.currentAudioUrl) { URL.revokeObjectURL(state.currentAudioUrl); state.currentAudioUrl = null; }
 
+  const key = getApiKey();
+  const mode = getConnMode();
+  const useDirect = mode === 'direct' || (mode === 'auto' && key);
+  const url = useDirect
+    ? 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent'
+    : `${getProxyUrl()}/?model=gemini-2.5-flash-preview-tts`;
+  const headers = { 'Content-Type': 'application/json' };
+  if (useDirect) headers['x-goog-api-key'] = key;
+
   els.speakBtn.textContent = 'جاري التشغيل...';
   try {
-    const res = await fetch(`${WORKER_PROXY_URL}/?model=gemini-2.5-flash-preview-tts`, {
+    const res = await fetchWithTimeout(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         contents: [{ parts: [{ text: `اقرأ الجملة التالية بصوت بشري طبيعي بلهجة مصرية قاهرية واضحة:\n${text}` }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } } }
       })
-    });
+    }, 14000);
     const data = await res.json();
     const part = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
     if (!part) throw new Error('No audio');
@@ -602,6 +828,7 @@ async function speakEgyptian(text) {
     await state.currentAudio.play();
   } catch {
     els.speakBtn.textContent = 'استماع بالمصري';
+    toast('تعذر تشغيل الصوت — تأكد من الاتصال');
   }
 }
 
@@ -615,7 +842,8 @@ function toast(msg) {
   els.toast.textContent = msg;
   els.toast.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3000);
+  toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3200);
 }
 
 refreshSettingsUI();
+loadSavedHistory();
