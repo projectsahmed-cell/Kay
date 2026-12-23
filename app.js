@@ -206,6 +206,7 @@ function normalizeDbEntry(raw, parentKey = '', idx = 0) {
 
   return {
     id: raw.id || `db_${idx}_${String(enName).slice(0, 16)}`,
+    group: raw.group || (raw._learned ? '🆕 عناصر تعلّمها النظام' : '📦 عناصر عامة متخزنة'),
     cocoClass,
     keywords,
     type: raw.type || (cocoClass === 'person' ? 'human' : 'product'),
@@ -338,11 +339,21 @@ function saveLearnedItemToDb(item, fingerprint, snapshotUrl, cocoClass = '') {
 
 function populateDbBrowser() {
   if (!els.dbBrowserSelect) return;
-  els.dbBrowserSelect.innerHTML = `<option value="">📂 استعراض قاعدة البيانات (${state.dbItems.length} عنصر متخزن)...</option>` +
-    state.dbItems.map((it, idx) => {
-      const badge = it._learned ? '🆕 ' : '📦 ';
-      return `<option value="${idx}">${badge}${it.ar_name} — ${it.price_new_egp}</option>`;
-    }).join('');
+  const groups = {};
+  state.dbItems.forEach((it, idx) => {
+    const g = it._learned ? '🆕 عناصر تعلّمها النظام بالـ AI' : (it.group || '📦 عناصر الداتا بيز العامة');
+    if (!groups[g]) groups[g] = [];
+    groups[g].push({ it, idx });
+  });
+  let html = `<option value="">📂 استعراض الداتا بيز (${state.dbItems.length} عنصر متخزن — موبايلات، مفاتيح، محفظة...)</option>`;
+  Object.entries(groups).forEach(([gName, list]) => {
+    html += `<optgroup label="${gName}">`;
+    list.forEach(({ it, idx }) => {
+      html += `<option value="${idx}">${it.ar_name} — ${it.price_new_egp}</option>`;
+    });
+    html += `</optgroup>`;
+  });
+  els.dbBrowserSelect.innerHTML = html;
 }
 
 els.dbBrowserSelect?.addEventListener('change', () => {
@@ -433,6 +444,24 @@ function findLearnedByFingerprint(fp) {
   return bestDist < 20 ? best : null; // Strong visual match!
 }
 
+
+function matchAiItemWithCatalog(aiItem) {
+  if (!aiItem || aiItem.type === 'unknown') return null;
+  const hay = `${aiItem.ar_name || ''} ${aiItem.en_name || ''} ${aiItem.category || ''}`.toLowerCase();
+  let best = null;
+  let bestScore = 0;
+
+  for (const db of state.baseDbItems) {
+    let score = 0;
+    const kws = db.keywords || [];
+    for (const kw of kws) {
+      if (kw.length >= 3 && hay.includes(kw)) score += kw.length;
+    }
+    if (score > bestScore) { bestScore = score; best = db; }
+  }
+  return bestScore >= 4 ? best : null;
+}
+
 function findDbMatchesForClass(cocoClass, score = 0.85) {
   const cls = (cocoClass || '').toLowerCase().trim();
   if (!cls) return [];
@@ -449,7 +478,7 @@ function findDbMatchesForClass(cocoClass, score = 0.85) {
     });
   }
 
-  return matches.slice(0, 6).map((m) => ({
+  return matches.slice(0, 10).map((m) => ({
     ...m,
     confidence: Math.round(score * 100),
     _fromDb: true
@@ -469,90 +498,98 @@ async function runUnifiedSmartScan(forceAI = false) {
   const fp = computeVisualFingerprint(media, activePred?.bbox || null);
   const fullFp = computeVisualFingerprint(media, null);
 
+  // STEP 1: Exact Visual Fingerprint Match in Local Learned DB (0ms Offline!)
   if (!forceAI) {
-    // STEP 1: Check Visual Fingerprint against Learned Local DB (Exact Model Match!)
     const exactLearned = findLearnedByFingerprint(fp) || findLearnedByFingerprint(fullFp);
     if (exactLearned) {
-      presentItemsBundle([exactLearned], snap, '📂 قاعدة البيانات (متطابق بالصورة)');
+      presentItemsBundle([exactLearned], snap, '📂 الداتا بيز (متطابق بالصورة)');
       toast(`تم التعرف فوراً من الداتا بيز: ${exactLearned.ar_name}`);
       return;
     }
-
-    // STEP 2: Run Local Object Detection if no active prediction yet
-    let pred = activePred;
-    if (!pred && state.detectorModel) {
-      try {
-        const preds = await state.detectorModel.detect(media, 5, 0.42);
-        if (preds?.length) {
-          state.predictions = preds;
-          state.selectedBoxIdx = 0;
-          pred = preds[0];
-          renderHudAndCountdown();
-        }
-      } catch {}
-    }
-
-    // STEP 3: Lookup detected object inside database.js
-    if (pred) {
-      const dbMatches = findDbMatchesForClass(pred.class, pred.score);
-      if (dbMatches.length > 0) {
-        presentItemsBundle(dbMatches, snap, '📂 قاعدة البيانات المحلية');
-        toast(`تم استرجاع النتيجة من الداتا بيز (${dbMatches[0].ar_name})`);
-        return;
-      }
-    }
   }
 
-  // STEP 4: Not found in Local DB (or user explicitly requested exact model refinement) -> Call AI & Auto-Save!
+  // STEP 2: Fast AI Brand/Object Recognition (distinguishes Samsung/Apple/Xiaomi/Honor, House Key, Wallet...) + Match with database.js
   const dataUrl = safeCaptureJpeg(media, 768, 0.82);
-  if (!dataUrl.startsWith('data:image')) {
-    showAlert('خطأ قراءة الصورة (CORS) — افتح الموقع على localhost أو استخدم رفع/تصوير');
-    return;
-  }
+  if (navigator.onLine && dataUrl.startsWith('data:image')) {
+    state.isAnalyzing = true;
+    state.activeAbort = new AbortController();
+    els.scanBtn.disabled = true;
+    els.scanLoader.classList.remove('hidden');
+    hideAlert();
 
-  state.isAnalyzing = true;
-  state.activeAbort = new AbortController();
-  els.scanBtn.disabled = true;
-  els.scanLoader.classList.remove('hidden');
-  hideAlert();
-
-  const startMs = Date.now();
-  els.loaderMsg.textContent = forceAI
-    ? 'جاري تحديد الموديل الدقيق وحفظه في الداتا بيز... (0ث)'
-    : 'غير مسجل بالداتا بيز — جاري التعرف بالـ AI وحفظه... (0ث)';
-
-  clearInterval(state.loaderTick);
-  state.loaderTick = setInterval(() => {
-    const sec = Math.floor((Date.now() - startMs) / 1000);
-    els.loaderMsg.textContent = `جاري التعرف بالـ AI وحفظه في الداتا بيز... (${sec}ث)`;
-  }, 500);
-
-  try {
-    const bundle = await callDualVision(dataUrl, state.activeAbort.signal);
-    const provTag = bundle.provider === 'groq' ? '⚡ AI (حُفظ بالداتا بيز)' : '✨ AI (حُفظ بالداتا بيز)';
-
-    // Auto-save learned product(s) into Local DB with visual fingerprint!
-    const primary = bundle.items?.[0];
-    if (primary && primary.type !== 'unknown') {
-      saveLearnedItemToDb(primary, fullFp || fp, snap, activePred?.class || '');
-      toast(`تم التعرف على "${primary.ar_name}" وإضافته تلقائياً للداتا بيز!`);
-    }
-
-    presentItemsBundle(bundle.items, snap, provTag);
-
-    if (window.innerWidth <= 920) {
-      document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  } catch (err) {
-    if (err.message === 'CANCELLED') toast('تم إلغاء الفحص');
-    else showAlert(`العنصر غير مسجل بالداتا بيز، وتعذر الاتصال بالـ AI: ${err.message}`);
-  } finally {
+    const startMs = Date.now();
+    els.loaderMsg.textContent = 'جاري الفحص ومطابقة النوع والبراند مع الداتا بيز... (0ث)';
     clearInterval(state.loaderTick);
-    state.isAnalyzing = false;
-    state.activeAbort = null;
-    els.scanBtn.disabled = false;
-    els.scanLoader.classList.add('hidden');
+    state.loaderTick = setInterval(() => {
+      const sec = Math.floor((Date.now() - startMs) / 1000);
+      els.loaderMsg.textContent = `جاري الفحص ومطابقة البراند مع الداتا بيز... (${sec}ث)`;
+    }, 500);
+
+    try {
+      const bundle = await callDualVision(dataUrl, state.activeAbort.signal);
+      const enrichedItems = (bundle.items || []).map((aiItem) => {
+        const dbMatch = matchAiItemWithCatalog(aiItem);
+        if (!dbMatch) return aiItem;
+        return {
+          ...dbMatch,
+          ...aiItem,
+          price_new_egp: (aiItem.price_new_egp && aiItem.price_new_egp !== 'غير محدد') ? aiItem.price_new_egp : dbMatch.price_new_egp,
+          places_egypt: aiItem.places_egypt?.length ? aiItem.places_egypt : dbMatch.places_egypt,
+          tip_eg: aiItem.tip_eg || dbMatch.tip_eg,
+          _matchedDb: true
+        };
+      });
+
+      const primary = enrichedItems[0];
+      const provTag = primary?._matchedDb
+        ? '📂 متطابق مع الداتا بيز + AI'
+        : (bundle.provider === 'groq' ? '⚡ AI (حُفظ بالداتا بيز)' : '✨ AI (حُفظ بالداتا بيز)');
+
+      if (primary && primary.type !== 'unknown') {
+        saveLearnedItemToDb(primary, fullFp || fp, snap, activePred?.class || '');
+      }
+
+      presentItemsBundle(enrichedItems, snap, provTag);
+      if (window.innerWidth <= 920) {
+        document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    } catch (err) {
+      if (err.message === 'CANCELLED') { toast('تم إلغاء الفحص'); return; }
+      console.warn('AI unavailable, falling back to Offline Local DB:', err.message);
+    } finally {
+      clearInterval(state.loaderTick);
+      state.isAnalyzing = false;
+      state.activeAbort = null;
+      els.scanBtn.disabled = false;
+      els.scanLoader.classList.add('hidden');
+    }
   }
+
+  // STEP 3: Seamless Offline Fallback -> COCO-SSD + Full database.js Catalog (Phones by Brand, Laptop, Mouse, Keyboard...)
+  let pred = activePred;
+  if (!pred && state.detectorModel) {
+    try {
+      const preds = await state.detectorModel.detect(media, 5, 0.38);
+      if (preds?.length) {
+        state.predictions = preds;
+        state.selectedBoxIdx = 0;
+        pred = preds[0];
+        renderHudAndCountdown();
+      }
+    } catch {}
+  }
+
+  if (pred) {
+    const dbMatches = findDbMatchesForClass(pred.class, pred.score);
+    if (dbMatches.length > 0) {
+      presentItemsBundle(dbMatches, snap, '📂 قاعدة البيانات المحلية (أوفلاين)');
+      toast(`تم الفحص أوفلاين من الداتا بيز (${dbMatches[0].ar_name})`);
+      return;
+    }
+  }
+
+  showAlert('تعذر الاتصال بالإنترنت ولم يتم رصد عنصر أوفلاين — يمكنك اختيار العنصر من قائمة الداتا بيز بالأسفل.');
 }
 
 els.scanBtn.addEventListener('click', () => runUnifiedSmartScan(false));
@@ -1060,10 +1097,11 @@ async function callDualVision(dataUrl, cancelSignal) {
 
   const prompt = `أنت نظام رؤية حاسوبية ذكي في مصر.
 افحص الصورة وحدد العناصر الواضحة فيها (بحد أقصى 4 عناصر مرتبة من الأهم).
-1. فرّق بدقة بين التابلت (7-13 بوصة بدون كيبورد)، الموبايل (<7 بوصة)، واللاب توب.
-2. حدد الماركة والموديل بأعلى دقة ممكنة.
-3. لو الصورة ضلمة أو مهزوزة تماماً: أرجع نوع "unknown" واسم "تعذر التعرف على هذا العنصر".
-4. ${toneRule}
+1. للموبايلات: حدد البراند والموديل بدقة (Samsung Galaxy، Apple iPhone، Xiaomi/Redmi، Honor، Oppo، Realme، Vivo، Infinix) بناءً على شكل الكاميرات والشعار والتصميم.
+2. للأغراض اليومية والشخصية: تعرّف عليها بدقة ووضوح — مثلاً فرّق بين "مفتاح بيت / شقة" (House Key) و"مفتاح عربية" (Car Key)، وتعرّف على "محفظة جيب" (Wallet)، "ماوس كمبيوتر"، "كيبورد"، "لابتوب"، "تابلت"، "نظارة"، "ساعة"، "سماعة إيربودز"، "شاحن"، "بوردة ESP32 / Arduino".
+3. للأغراض الشخصية زي مفتاح البيت أو المحفظة: اكتب في السعر تكلفة النسخ أو متوسط السعر في مصر، واكتب وصف ونصيحة عملية مفيدة.
+4. لو الصورة ضلمة أو مهزوزة تماماً: أرجع نوع "unknown" واسم "تعذر التعرف على هذا العنصر".
+5. ${toneRule}
 
 أرجع JSON صحيح فقط:
 {
