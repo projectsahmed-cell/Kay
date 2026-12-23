@@ -1,469 +1,214 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#04070f" />
-  <title>ROVER VISION OS v7.1 — VIP Face Welcome & Autonomous AI</title>
-  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#070b14" />
+  <title>ROVER VISION LITE v8.0 — Fast AI Camera Scanner</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <script src="vendor/tf.min.js"></script>
-  <script src="vendor/coco-ssd.min.js"></script>
 </head>
 <body>
-  <div class="bg-grid"></div>
-  <div class="bg-glow"></div>
-
-  <!-- Top Telemetry Header -->
+  <!-- Lightweight Header -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-icon">
-        <span class="pulse-ring"></span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <div class="brand-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
           <circle cx="12" cy="12" r="3"/>
-          <path d="M12 2v2M12 20v2M2 12h2M20 12h2" opacity="0.5"/>
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="ver-tag">v7.1</small></h1>
-        <p class="brand-sub">VIP Face Welcome • Multi-Object AI • ESP32-S3 Drive</p>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.0</small></h1>
+        <p class="brand-sub">سريع • خفيف للأندرويد • متصل بـ ESP32-CAM و Gemini AI</p>
       </div>
     </div>
 
-    <div class="telemetry-strip">
-      <div class="stat-pill" id="modelStatusPill">
-        <span class="status-dot loading" id="modelDot"></span>
-        <span id="modelStatusText">Loading Vision...</span>
-      </div>
-      <div class="stat-pill safety-pill clear mono" id="humanSafetyPill">
-        <span class="safety-dot"></span>
-        <span id="humanSafetyText">PATH CLEAR</span>
-      </div>
-      <div class="stat-pill mono">
-        <span class="label">STATE</span>
-        <span class="val accent" id="scannerStateVal">STANDBY</span>
-      </div>
-    </div>
-
-    <div class="header-actions">
-      <button class="icon-btn vip-header-btn" id="vipRegistryBtn" title="تعريف الشخصيات المهمة (العميد / الدكاترة / الفريق)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-          <circle cx="9" cy="7" r="4"/>
-          <path d="M19 8l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>
-        </svg>
-        <span class="vip-count-badge hidden mono" id="vipCountBadge">0</span>
-      </button>
-      <button class="icon-btn" id="micCommandBtn" title="Hands-Free Egyptian Voice Commands">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-          <line x1="12" y1="19" x2="12" y2="23"/>
-          <line x1="8" y1="23" x2="16" y2="23"/>
-        </svg>
-      </button>
-      <button class="icon-btn" id="settingsBtn" title="AI Engine & Egyptian Voice Settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/>
-        </svg>
-        <span class="key-dot" id="aiKeyDot"></span>
-      </button>
-      <button class="icon-btn active" id="voiceToggleBtn" title="Egyptian Voice Narration">
-        <span id="voiceIconWrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-          </svg>
-        </span>
-      </button>
-      <button class="icon-btn" id="fullscreenBtn" title="Fullscreen Mode">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 3 21 3 21 9"/>
-          <polyline points="9 21 3 21 3 15"/>
-          <line x1="21" y1="3" x2="14" y2="10"/>
-          <line x1="3" y1="21" x2="10" y2="14"/>
-        </svg>
+    <div class="top-actions">
+      <span class="status-pill" id="statusPill">
+        <i class="dot" id="statusDot"></i>
+        <span id="statusText">جاهز للتوصيل</span>
+      </span>
+      <button class="btn ghost small" id="settingsBtn">
+        <i class="key-indicator" id="keyIndicator"></i>
+        <span>إعدادات API</span>
       </button>
     </div>
   </header>
 
-  <!-- Main Workspace -->
-  <main class="workspace">
-    <!-- Left Column: Live Vision Stage -->
-    <section class="panel vision-panel">
+  <!-- Main Two-Column Lightweight Grid -->
+  <main class="container">
+    <!-- Camera & Capture Panel -->
+    <section class="card">
+      <div class="card-head">
+        <div class="tabs">
+          <button class="tab active" data-source="esp">ESP32-CAM</button>
+          <button class="tab" data-source="webcam">كاميرا الجهاز</button>
+          <button class="tab" data-source="photo">رفع صورة</button>
+        </div>
+      </div>
+
+      <!-- Source Bar -->
       <div class="source-bar">
-        <div class="source-tabs">
-          <button class="tab-btn active" data-source="webcam">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-            <span>USB / Cam</span>
-          </button>
-          <button class="tab-btn" data-source="rpi">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg>
-            <span>ESP32-CAM</span>
-          </button>
-          <button class="tab-btn" data-source="image">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            <span>Photo</span>
-          </button>
-        </div>
-
-        <div class="source-controls">
-          <div class="ctrl-group" id="webcamControls">
-            <select id="cameraSelect" class="mode-select hidden" title="Switch USB / Built-in Camera"></select>
-            <button class="btn primary" id="startWebcamBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              <span>Start Camera</span>
-            </button>
-            <button class="btn danger hidden" id="stopWebcamBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"/></svg>
-              <span>Stop</span>
-            </button>
-          </div>
-
-          <div class="ctrl-group hidden" id="rpiControls">
-            <select id="espModeSelect" class="mode-select" title="وضع اتصال كاميرا Hiwonder">
-              <option value="capture">Frameshots (/capture)</option>
-              <option value="stream">Live Stream (:81/stream)</option>
-            </select>
-            <input type="text" id="rpiUrlInput" class="input-field mono" placeholder="http://192.168.5.1/capture" value="http://192.168.5.1/capture" />
-            <button class="btn primary" id="connectRpiBtn">Connect</button>
-            <button class="btn danger hidden" id="disconnectRpiBtn">Disconnect</button>
-          </div>
-
-          <div class="ctrl-group hidden" id="imageControls">
-            <label class="btn primary">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <span>Upload & Scan</span>
-              <input type="file" id="imageUploadInput" accept="image/*" hidden />
-            </label>
-          </div>
-        </div>
-      </div>
-
-      <!-- Camera Viewport -->
-      <div class="viewport-stage" id="viewportStage">
-        <div class="hud-corner tl"></div>
-        <div class="hud-corner tr"></div>
-        <div class="hud-corner bl"></div>
-        <div class="hud-corner br"></div>
-        <div class="scanner-line" id="scannerLine"></div>
-
-        <div class="lock-banner hidden" id="lockBanner">
-          <div class="lock-banner-row">
-            <span class="lock-dot" id="lockDot"></span>
-            <span class="ar-text" id="lockBannerText">ابحث عن هدف...</span>
-            <span class="mono accent" id="lockPctText"></span>
-          </div>
-          <div class="lock-progress-track">
-            <div class="lock-progress-fill" id="lockProgressFill"></div>
-          </div>
-        </div>
-
-        <div class="analyzing-overlay hidden" id="analyzingOverlay">
-          <div class="analyzing-card">
-            <div class="scan-ring"></div>
-            <h3 class="ar-text">تم تثبيت الهدف — جاري الفحص الذكي...</h3>
-            <p class="ar-text">جاري فحص كل العناصر في الصورة ومطابقة الوجوه المسجلة (VIP) وتجهيز الرد بالمصري.</p>
-          </div>
-        </div>
-
-        <div class="empty-stage" id="emptyStage">
-          <div class="radar-svg-wrap">
-            <svg viewBox="0 0 120 120" fill="none">
-              <circle cx="60" cy="60" r="52" stroke="rgba(0,240,255,0.18)" stroke-width="1.5" stroke-dasharray="4 6"/>
-              <circle cx="60" cy="60" r="36" stroke="rgba(0,240,255,0.28)" stroke-width="1.5"/>
-              <circle cx="60" cy="60" r="18" stroke="rgba(0,240,255,0.45)" stroke-width="1.5"/>
-              <path class="radar-sweep" d="M60 60 L60 8 A52 52 0 0 1 105 34 Z" fill="url(#sweepGrad)"/>
-              <circle cx="60" cy="60" r="4" fill="#00f0ff"/>
-              <defs>
-                <linearGradient id="sweepGrad" x1="60" y1="8" x2="105" y2="60" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#00f0ff" stop-opacity="0.45"/>
-                  <stop offset="1" stop-color="#00f0ff" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
-          <h2>Rover Command & VIP Vision Ready</h2>
-          <p class="ar-text">سجّل <strong>العميد والدكاترة</strong> من أيقونة الـ VIP الذهبية بالأعلى، وشغّل الكاميرا ليتعرف عليهم ويرحّب بهم بالصوت المصري، أو افحص أي جهاز ومنتج في العالم!</p>
-        </div>
-
-        <div class="stage-alert hidden" id="stageAlert"></div>
-
-        <div class="media-wrapper hidden" id="mediaWrapper">
-          <video id="webcamVideo" autoplay muted playsinline class="hidden"></video>
-          <img id="rpiStreamImg" crossorigin="anonymous" alt="ESP32-CAM Feed" class="hidden" />
-          <img id="testImageEl" alt="Uploaded Target" class="hidden" />
-          <canvas id="overlayCanvas"></canvas>
-        </div>
-      </div>
-
-      <!-- Bottom Vision Controls -->
-      <div class="vision-footer">
-        <div class="footer-toggles">
-          <select id="personaModeSelect" class="mode-select" title="أسلوب التحدث والشخصية">
-            <option value="witty">دردشة مصرية مرحة</option>
-            <option value="academic">عرض أكاديمي للجنة</option>
+        <div class="ctrl-row" id="espCtrl">
+          <select id="espModeSelect" class="field small-select">
+            <option value="capture">Frameshots (/capture)</option>
+            <option value="stream">Live Stream (:81/stream)</option>
           </select>
-          <select id="scanModeSelect" class="mode-select">
-            <option value="universal">Universal (All + VIP/Humans)</option>
-            <option value="products_only">Products & HW Only</option>
-          </select>
-          <label class="toggle-chip">
-            <input type="checkbox" id="autoScanChk" checked />
-            <span>Auto Lock</span>
+          <input type="text" id="espUrlInput" class="field ltr" value="http://192.168.5.1/capture" placeholder="http://192.168.5.1/capture" />
+          <button class="btn primary" id="connectEspBtn">اتصال</button>
+          <button class="btn danger hidden" id="disconnectEspBtn">فصل</button>
+        </div>
+
+        <div class="ctrl-row hidden" id="webcamCtrl">
+          <button class="btn primary" id="startCamBtn">تشغيل الكاميرا</button>
+          <button class="btn danger hidden" id="stopCamBtn">إيقاف</button>
+        </div>
+
+        <div class="ctrl-row hidden" id="photoCtrl">
+          <label class="btn primary" style="cursor:pointer;">
+            اختيار صورة وفحصها
+            <input type="file" id="photoInput" accept="image/*" hidden />
           </label>
-          <div class="slider-control">
-            <span>Conf: <strong class="mono accent" id="confidenceVal">62%</strong></span>
-            <input type="range" id="confidenceSlider" min="45" max="90" value="62" />
-          </div>
+        </div>
+      </div>
+
+      <!-- Viewport -->
+      <div class="viewport" id="viewport">
+        <div class="empty-view" id="emptyView">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+            <circle cx="12" cy="13" r="3"/>
+          </svg>
+          <h3>الكاميرا في وضع الاستعداد</h3>
+          <p>اشبك على واي فاي الكاميرا واضغط <strong>اتصال</strong> لسحب الـ Frameshots من <code class="ltr">192.168.5.1</code></p>
         </div>
 
-        <div class="footer-btns">
-          <button class="btn ultra-btn" id="ultraPrecisionBtn" title="وضع الدقة الفائقة للتعرف على الموديل بالضبط">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-            <span class="ar-inline">وضع الدقة الفائقة</span>
-          </button>
-          <button class="btn ai-scan-now" id="forceScanBtn" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
-            <span class="ar-inline">فحص فوري الآن</span>
-          </button>
+        <img id="espImg" crossorigin="anonymous" alt="ESP32-CAM Frame" class="media hidden" />
+        <video id="camVideo" autoplay muted playsinline class="media hidden"></video>
+        <img id="photoImg" alt="Uploaded Photo" class="media hidden" />
+
+        <div class="scan-loader hidden" id="scanLoader">
+          <div class="spinner"></div>
+          <span>جاري تحليل الصورة عبر Gemini AI...</span>
+        </div>
+
+        <div class="alert-bar hidden" id="alertBar"></div>
+      </div>
+
+      <!-- Action Footer -->
+      <div class="card-foot">
+        <button class="btn analyze-btn" id="analyzeBtn" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
+          <span id="analyzeBtnText">تحليل الصورة الآن بالذكاء الاصطناعي</span>
+        </button>
+
+        <div class="foot-opts">
+          <label class="chk-pill" title="يبعت الصورة للـ API أوتوماتيك كل 6 ثواني لما المشهد يتغير">
+            <input type="checkbox" id="autoScanChk" />
+            <span>فحص تلقائي عند تغيّر المشهد</span>
+          </label>
+
+          <select id="personaSelect" class="field small-select">
+            <option value="academic">أسلوب علمي للجنة</option>
+            <option value="witty">دردشة مصرية مرحة</option>
+          </select>
         </div>
       </div>
     </section>
 
-    <!-- Right Column: Rover Drive Control + Radar + Analytics -->
-    <aside class="right-stack">
-      <div class="panel drive-panel">
-        <div class="panel-header compact">
-          <div>
-            <h2>ESP32-S3 Rover Drive</h2>
-            <span class="sub-label">Wi-Fi Control • WASD / Touch</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button class="btn ghost small guide-trigger-btn" id="openGuideBtn" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              <span class="ar-inline">دليل التوصيل والكود</span>
-            </button>
-            <span class="car-status-badge mono idle" id="carStatusBadge">READY</span>
-          </div>
+    <!-- Instant AI Result Panel -->
+    <section class="card result-card">
+      <div class="card-head">
+        <div>
+          <h2>نتيجة التحليل والتفاصيل</h2>
+          <span class="sub">الموديل • المواصفات • السعر وأماكن البيع في مصر</span>
         </div>
-
-        <div class="drive-body">
-          <div class="car-ip-row">
-            <input type="text" id="carIpInput" class="input-field mono car-ip-input" value="http://192.168.4.1" placeholder="http://192.168.4.1" />
-            <button class="btn ghost small" id="pingCarBtn">Test Link</button>
-          </div>
-
-          <div class="drive-stage">
-            <div class="dpad-grid">
-              <div></div>
-              <button class="dpad-btn" data-dir="F" title="Forward (W / ↑)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg></button>
-              <div></div>
-              <button class="dpad-btn" data-dir="L" title="Left (A / ←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
-              <button class="dpad-btn stop-btn" data-dir="S" title="Stop (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
-              <button class="dpad-btn" data-dir="R" title="Right (D / →)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
-              <div></div>
-              <button class="dpad-btn" data-dir="B" title="Backward (S / ↓)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
-              <div></div>
-            </div>
-
-            <div class="drive-safety-col">
-              <label class="safety-brake-card">
-                <input type="checkbox" id="autoBrakeChk" checked />
-                <div>
-                  <strong class="ar-inline">فرامل أمان تلقائية</strong>
-                  <span class="ar-inline">إيقاف فوري للعربية عند اقتراب إنسان (DANGER)</span>
-                </div>
-              </label>
-              <div class="kbd-hints mono"><span>W A S D</span> Drive &nbsp;•&nbsp; <span>SPACE</span> Stop</div>
-            </div>
-          </div>
-        </div>
+        <button class="btn ghost small hidden" id="speakBtn">استماع بالمصري</button>
       </div>
 
-      <div class="panel radar-panel">
-        <div class="panel-header compact">
-          <div>
-            <h2>Tactical Spatial Radar</h2>
-            <span class="sub-label">Live 180° Proximity Map</span>
-          </div>
-          <div class="radar-legend">
-            <span class="leg"><i class="dot red"></i>Human</span>
-            <span class="leg"><i class="dot cyan"></i>Device</span>
-            <span class="leg"><i class="dot amber"></i>Other</span>
-          </div>
-        </div>
-        <div class="radar-canvas-wrap">
-          <canvas id="tacticalRadarCanvas" width="380" height="168"></canvas>
+      <div class="result-body" id="resultBody">
+        <div class="result-empty">
+          <p>بمجرد الاتصال بالكاميرا، اضغط <strong>تحليل الصورة الآن</strong> (أو فعّل الفحص التلقائي) لعرض كامل تفاصيل الجهاز وأسعاره في مصر هنا فوراً.</p>
         </div>
       </div>
-
-      <div class="panel analytics-panel">
-        <div class="panel-header compact">
-          <div>
-            <h2>Mission Analytics</h2>
-            <span class="sub-label">Session Stats & Last Target</span>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn ghost small" id="speakSummaryBtn"><span class="ar-inline">ملخص صوتي</span></button>
-            <button class="btn ghost small hidden" id="openFullReportBtn">Dossier</button>
-          </div>
-        </div>
-        <div id="analyticsContainer" class="analytics-wrap"></div>
-        <div class="inspector-body compact-preview" id="inspectorBody">
-          <div class="inspector-empty">
-            <p class="ar-text">ثبّت الكاميرا على أي منتج أو شخصية مسجلة لعرض التقرير الشامل.</p>
-          </div>
-        </div>
-      </div>
-    </aside>
+    </section>
   </main>
 
-  <!-- Bottom Archive -->
-  <section class="panel log-panel">
-    <div class="panel-header log-header">
+  <!-- Compact History Archive -->
+  <section class="card history-card">
+    <div class="card-head">
       <div>
-        <h2>Mission Targets Archive</h2>
-        <span class="sub-label ar-inline">أرشيف الأهداف والشخصيات — جاهز للتصدير كتقرير PDF رسمي</span>
+        <h2>سجل العناصر المفحوصة (<span id="logCount">0</span>)</h2>
       </div>
-      <div class="log-actions">
-        <button class="btn primary small" id="exportPdfBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          <span>PDF Report</span>
-        </button>
-        <button class="btn ghost small" id="exportCsvBtn"><span>CSV</span></button>
-        <button class="btn danger small" id="clearLogBtn">Clear</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn ghost small" id="exportCsvBtn">تصدير CSV</button>
+        <button class="btn danger small" id="clearLogBtn">مسح</button>
       </div>
     </div>
     <div class="table-wrap">
       <table class="log-table">
         <thead>
           <tr>
-            <th>Snapshot</th>
-            <th>Target / VIP</th>
-            <th>Type</th>
-            <th>Egypt Price / VIP Status</th>
-            <th>Time</th>
-            <th>Action</th>
+            <th>اللقطة</th>
+            <th>العنصر / الموديل</th>
+            <th>التصنيف</th>
+            <th>متوسط السعر في مصر</th>
+            <th>الوقت</th>
           </tr>
         </thead>
-        <tbody id="logTableBody">
-          <tr class="empty-row"><td colspan="6">لم يتم تسجيل أي أهداف بعد — ابدأ التشغيل.</td></tr>
+        <tbody id="logBody">
+          <tr class="empty-row"><td colspan="5">لم يتم فحص أي صورة بعد.</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <!-- FULL INTELLIGENCE DOSSIER MODAL -->
-  <div class="modal-backdrop hidden" id="productReportModal">
-    <div class="dossier-card" id="dossierCardRoot">
-      <div class="dossier-head">
-        <div class="dossier-title-group">
-          <span class="dossier-pill" id="dossierBadge">AI VERIFIED DOSSIER</span>
-          <h2 id="dossierModelTitle">Target Title</h2>
-        </div>
-        <div class="dossier-head-actions">
-          <button class="btn voice-btn" id="replayVoiceBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-            <span class="ar-inline" id="voiceBtnText">استماع بالمصري</span>
-          </button>
-          <button class="btn primary" id="resumeScanBtn"><span class="ar-inline">فحص هدف آخر</span></button>
-        </div>
-      </div>
-      <div class="dossier-body" id="dossierBody"></div>
-    </div>
-  </div>
-
-  <!-- VIP KNOWN PERSONS REGISTRY MODAL -->
-  <div class="modal-backdrop hidden" id="vipModal">
-    <div class="dossier-card vip-modal-card">
-      <div class="dossier-head">
-        <div class="dossier-title-group">
-          <span class="dossier-pill vip-gold-pill">VIP FACE RECOGNITION MEMORY</span>
-          <h2 class="ar-text">تعريف الشخصيات المهمة (العميد / الدكاترة / الفريق)</h2>
-        </div>
-        <button class="btn danger small" id="closeVipBtn">Close ✕</button>
-      </div>
-      <div class="dossier-body" id="vipModalBody"></div>
-    </div>
-  </div>
-
-  <!-- HARDWARE & C++ FIRMWARE GUIDE MODAL -->
-  <div class="modal-backdrop hidden" id="hardwareGuideModal">
-    <div class="dossier-card guide-modal-card">
-      <div class="dossier-head">
-        <div class="dossier-title-group">
-          <span class="dossier-pill">HARDWARE SETUP & FIRMWARE</span>
-          <h2 class="ar-text">دليل توصيل العربية وحرق كود الـ ESP32-S3</h2>
-        </div>
-        <button class="btn danger small" id="closeGuideBtn">Close ✕</button>
-      </div>
-      <div class="dossier-body" id="hardwareGuideBody"></div>
-    </div>
-  </div>
-
-  <!-- ULTRA PRECISION MODAL -->
-  <div class="modal-backdrop hidden" id="precisionModal">
-    <div class="dossier-card prec-modal-card">
-      <div class="dossier-head">
-        <div class="dossier-title-group">
-          <span class="dossier-pill">ULTRA PRECISION • XAI PIPELINE</span>
-          <h2 class="ar-text">وضع الدقة الفائقة (التعرف الجنائي على الموديل)</h2>
-        </div>
-        <button class="btn danger small" id="closePrecisionBtn">Close ✕</button>
-      </div>
-      <div class="dossier-body" id="precisionModalBody"></div>
-    </div>
-  </div>
-
-  <!-- AI & VOICE SETTINGS MODAL -->
-  <div class="modal-backdrop hidden" id="aiSettingsModal">
-    <div class="modal-card">
+  <!-- Lightweight API Settings Modal -->
+  <div class="modal-bg hidden" id="settingsModal">
+    <div class="modal">
       <div class="modal-head">
-        <div class="modal-title-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
-          <h3>AI Engine & Egyptian Voice Settings</h3>
-        </div>
-        <button class="close-modal" id="closeSettingsBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+        <h3>إعدادات الذكاء الاصطناعي (Gemini API المجاني)</h3>
+        <button class="close-btn" id="closeSettingsBtn">✕</button>
       </div>
       <div class="modal-body">
+        <p class="hint">
+          أدخل مفتاح <strong>Gemini API المجاني</strong> من
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+          يُحفظ المفتاح محلياً على جهازك فقط.
+        </p>
+
         <div class="form-group">
-          <label for="voiceSelect">Egyptian AI Voice (Works on Phone & Laptop)</label>
-          <div style="display:flex;gap:8px;">
-            <select id="voiceSelect" class="input-field full"></select>
-            <button class="btn ghost small" id="testVoiceBtn" type="button">Test</button>
-          </div>
-          <p id="voiceQualityHint" class="ar-text voice-hint"></p>
+          <label>Gemini API Key</label>
+          <input type="password" id="apiKeyInput" class="field full ltr" placeholder="AIzaSy..." />
         </div>
-        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+
         <div class="form-group">
-          <label for="apiKeyInput">Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get Free Key</a>)</label>
-          <input type="password" id="apiKeyInput" class="input-field full mono" placeholder="AIzaSy..." />
-        </div>
-        <div class="form-group">
-          <label for="aiModelSelect">Vision Model</label>
-          <select id="aiModelSelect" class="input-field full mono">
-            <option value="gemini-2.5-flash">gemini-2.5-flash (Fast & High Accuracy)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro (Maximum Precision)</option>
+          <label>الموديل (Model)</label>
+          <select id="modelSelect" class="field full ltr">
+            <option value="gemini-2.5-flash">gemini-2.5-flash (الأسرع والأدق — مجاني)</option>
             <option value="gemini-flash-latest">gemini-flash-latest</option>
           </select>
         </div>
+
         <div class="form-group">
-          <label for="proxyUrlInput">Optional: Cloudflare Worker Proxy URL</label>
-          <input type="text" id="proxyUrlInput" class="input-field full mono" placeholder="https://rover-ai.yourname.workers.dev" />
+          <label class="chk-pill" style="width:100%;justify-content:flex-start;">
+            <input type="checkbox" id="groundingChk" checked />
+            <span>تفعيل البحث المباشر في Google للتحقق من الأسعار والمواصفات</span>
+          </label>
         </div>
+
+        <div class="form-group">
+          <label class="chk-pill" style="width:100%;justify-content:flex-start;">
+            <input type="checkbox" id="autoVoiceChk" />
+            <span>تشغيل الصوت المصري تلقائياً بعد كل فحص</span>
+          </label>
+        </div>
+
         <div class="modal-actions">
-          <button class="btn primary" id="saveSettingsBtn">Save Settings</button>
-          <button class="btn ghost" id="copyMagicLinkBtn"><span class="ar-inline">نسخ رابط التشغيل للأجهزة التانية</span></button>
-          <button class="btn danger" id="clearKeyBtn">Clear</button>
+          <button class="btn primary" id="saveSettingsBtn">حفظ الإعدادات</button>
+          <button class="btn ghost" id="copyMagicBtn">نسخ رابط التفعيل لجهاز آخر</button>
+          <button class="btn danger" id="clearKeyBtn">مسح المفتاح</button>
         </div>
       </div>
     </div>
@@ -471,16 +216,6 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="database.js"></script>
-  <script src="human_safety.js"></script>
-  <script src="radar_hud.js"></script>
-  <script src="rover_control.js"></script>
-  <script src="voice_assistant.js"></script>
-  <script src="mission_report.js"></script>
-  <script src="hardware_guide.js"></script>
-  <script src="vip_people.js"></script>
-  <script src="scene_analyzer.js"></script>
-  <script src="precision_mode.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
