@@ -1,10 +1,12 @@
 // ================================================================
-// ROVER VISION LITE v8.0 — Zero-Lag Android & ESP32-CAM AI Scanner
-// Zero TensorFlow.js • Ultra-Low CPU • Direct Gemini 2.5 Flash API
+// ROVER VISION LITE v8.1 — Secure Cloudflare Proxy + ESP32-CAM
+// Zero Hardcoded API Keys • Zero TensorFlow.js • Ultra-Fast Android
 // ================================================================
 
+const WORKER_PROXY_URL = 'https://rover-ai.projecsahmed.workers.dev';
+
 const state = {
-  source: 'esp', // 'esp' | 'webcam' | 'photo'
+  source: 'esp',
   espMode: 'capture',
   espUrl: '',
   espConnected: false,
@@ -14,7 +16,7 @@ const state = {
 
   isAnalyzing: false,
   autoScanTimer: null,
-  lastFrameSig: null, // Tiny 16x16 grayscale signature to detect scene changes with ~0% CPU
+  lastFrameSig: null,
 
   currentBundle: null,
   activeItemIdx: 0,
@@ -64,72 +66,38 @@ const els = {
 
   settingsModal: document.getElementById('settingsModal'),
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
-  apiKeyInput: document.getElementById('apiKeyInput'),
   modelSelect: document.getElementById('modelSelect'),
   groundingChk: document.getElementById('groundingChk'),
   autoVoiceChk: document.getElementById('autoVoiceChk'),
   saveSettingsBtn: document.getElementById('saveSettingsBtn'),
-  copyMagicBtn: document.getElementById('copyMagicBtn'),
-  clearKeyBtn: document.getElementById('clearKeyBtn'),
   toast: document.getElementById('toast')
 };
 
 // ================================================================
-// 1. Magic Link Import & Settings
+// 1. Settings (Proxy Active Automatically — No API Key Required)
 // ================================================================
-function importMagicLink() {
-  try {
-    const hash = window.location.hash || '';
-    if (!hash.startsWith('#setup=')) return;
-    const data = JSON.parse(atob(decodeURIComponent(hash.slice(7))));
-    if (data.k) localStorage.setItem('rover_gemini_key', data.k);
-    if (data.m) localStorage.setItem('rover_gemini_model', data.m);
-    history.replaceState(null, '', window.location.pathname + window.location.search);
-    toast('تم تفعيل مفتاح Gemini API تلقائياً على هذا الجهاز!');
-  } catch {}
-}
-
-function getApiKey() { return (localStorage.getItem('rover_gemini_key') || '').trim(); }
 function getModel() { return localStorage.getItem('rover_gemini_model') || 'gemini-2.5-flash'; }
 function isGroundingOn() { return localStorage.getItem('rover_grounding') !== 'false'; }
 function isAutoVoiceOn() { return localStorage.getItem('rover_auto_voice') === 'true'; }
 
 function refreshSettingsUI() {
-  const key = getApiKey();
-  els.apiKeyInput.value = key;
-  els.modelSelect.value = getModel();
-  els.groundingChk.checked = isGroundingOn();
-  els.autoVoiceChk.checked = isAutoVoiceOn();
-  els.keyIndicator.classList.toggle('ok', Boolean(key));
+  if (els.modelSelect) els.modelSelect.value = getModel();
+  if (els.groundingChk) els.groundingChk.checked = isGroundingOn();
+  if (els.autoVoiceChk) els.autoVoiceChk.checked = isAutoVoiceOn();
+  if (els.keyIndicator) els.keyIndicator.classList.add('ok');
 }
 
-els.settingsBtn.addEventListener('click', () => { refreshSettingsUI(); els.settingsModal.classList.remove('hidden'); });
-els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
-els.settingsModal.addEventListener('click', (e) => { if (e.target === els.settingsModal) els.settingsModal.classList.add('hidden'); });
+els.settingsBtn?.addEventListener('click', () => { refreshSettingsUI(); els.settingsModal.classList.remove('hidden'); });
+els.closeSettingsBtn?.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
+els.settingsModal?.addEventListener('click', (e) => { if (e.target === els.settingsModal) els.settingsModal.classList.add('hidden'); });
 
-els.saveSettingsBtn.addEventListener('click', () => {
-  const k = els.apiKeyInput.value.trim();
-  if (k) localStorage.setItem('rover_gemini_key', k); else localStorage.removeItem('rover_gemini_key');
-  localStorage.setItem('rover_gemini_model', els.modelSelect.value);
-  localStorage.setItem('rover_grounding', String(els.groundingChk.checked));
-  localStorage.setItem('rover_auto_voice', String(els.autoVoiceChk.checked));
+els.saveSettingsBtn?.addEventListener('click', () => {
+  if (els.modelSelect) localStorage.setItem('rover_gemini_model', els.modelSelect.value);
+  if (els.groundingChk) localStorage.setItem('rover_grounding', String(els.groundingChk.checked));
+  if (els.autoVoiceChk) localStorage.setItem('rover_auto_voice', String(els.autoVoiceChk.checked));
   refreshSettingsUI();
   els.settingsModal.classList.add('hidden');
   toast('تم حفظ الإعدادات بنجاح');
-});
-
-els.copyMagicBtn.addEventListener('click', async () => {
-  const k = els.apiKeyInput.value.trim() || getApiKey();
-  if (!k) return toast('اكتب مفتاح Gemini أولاً');
-  const url = `${window.location.origin}${window.location.pathname}#setup=${encodeURIComponent(btoa(JSON.stringify({ k, m: els.modelSelect.value })))}`;
-  try { await navigator.clipboard.writeText(url); toast('تم نسخ رابط التفعيل السريع!'); }
-  catch { prompt('انسخ الرابط ده للجهاز التاني:', url); }
-});
-
-els.clearKeyBtn.addEventListener('click', () => {
-  localStorage.removeItem('rover_gemini_key');
-  refreshSettingsUI();
-  toast('تم مسح المفتاح');
 });
 
 // ================================================================
@@ -158,7 +126,6 @@ function setStatus(text, type = '') {
   els.statusText.textContent = text;
   els.statusDot.className = `dot ${type}`;
 }
-
 function showAlert(msg) { els.alertBar.textContent = msg; els.alertBar.classList.remove('hidden'); }
 function hideAlert() { els.alertBar.classList.add('hidden'); }
 
@@ -187,7 +154,6 @@ function stopAll() {
   setStatus('جاهز للتوصيل');
 }
 
-// ESP32-CAM Frameshots / Stream
 function fetchNextEspFrame() {
   clearTimeout(state.espTimer);
   if (!state.espConnected || state.source !== 'esp' || state.espMode !== 'capture') return;
@@ -215,10 +181,9 @@ els.connectEspBtn.addEventListener('click', () => {
       els.disconnectEspBtn.classList.remove('hidden');
       els.analyzeBtn.disabled = false;
       setStatus('متصل بـ ESP32-CAM', 'online');
-      toast('تم الاتصال بالكاميرا بنجاح! اضغط تحليل الصورة الآن');
+      toast('تم الاتصال بالكاميرا! اضغط تحليل الصورة الآن');
     }
     if (state.espMode === 'capture') {
-      // Calm 900ms interval = super smooth, zero lag on Android & ESP32-CAM!
       state.espTimer = setTimeout(fetchNextEspFrame, 900);
     }
   };
@@ -231,7 +196,7 @@ els.connectEspBtn.addEventListener('click', () => {
     }
     stopAll();
     setStatus('فشل الاتصال', 'error');
-    showAlert('تعذر الاتصال بـ 192.168.5.1 — تأكد إن الموبايل شابك على واي فاي الكاميرا');
+    showAlert('تعذر الاتصال بـ 192.168.5.1 — تأكد إن الجهاز شابك على واي فاي الكاميرا');
   };
 
   const sep = url.includes('?') ? '&' : '?';
@@ -240,7 +205,6 @@ els.connectEspBtn.addEventListener('click', () => {
 
 els.disconnectEspBtn.addEventListener('click', stopAll);
 
-// Built-in Phone/Laptop Webcam
 els.startCamBtn.addEventListener('click', async () => {
   stopAll();
   try {
@@ -260,7 +224,6 @@ els.startCamBtn.addEventListener('click', async () => {
 });
 els.stopCamBtn.addEventListener('click', stopAll);
 
-// Upload Photo
 els.photoInput.addEventListener('change', (e) => {
   const f = e.target.files[0];
   if (!f) return;
@@ -301,7 +264,6 @@ function captureJpeg(el, maxDim = 960) {
   return c.toDataURL('image/jpeg', 0.88);
 }
 
-// Tiny 16x16 signature to check if scene changed before auto-calling API
 function getFrameSignature(el) {
   try {
     const c = document.createElement('canvas');
@@ -319,7 +281,7 @@ function hasSceneChanged(sigA, sigB) {
   if (!sigA || !sigB) return true;
   let diff = 0;
   for (let i = 0; i < 256; i++) diff += Math.abs(sigA[i] - sigB[i]);
-  return (diff / 256) > 16; // Significant visual change threshold
+  return (diff / 256) > 16;
 }
 
 els.autoScanChk.addEventListener('change', () => {
@@ -339,7 +301,7 @@ els.autoScanChk.addEventListener('change', () => {
 });
 
 // ================================================================
-// 4. Direct Gemini 2.5 Flash Vision + Google Search Grounding
+// 4. Secure Cloudflare Worker Proxy -> Gemini 2.5 Flash
 // ================================================================
 els.analyzeBtn.addEventListener('click', analyzeCurrentFrame);
 
@@ -347,18 +309,12 @@ async function analyzeCurrentFrame() {
   const media = getActiveMedia();
   if (!media) return toast('وصّل الكاميرا أو ارفع صورة الأول');
 
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    els.settingsModal.classList.remove('hidden');
-    return toast('أضف مفتاح Gemini API المجاني الأول عشان يحلل الصورة');
-  }
-
   let dataUrl;
   try {
     dataUrl = captureJpeg(media, 960);
     state.lastFrameSig = getFrameSignature(media);
-  } catch (err) {
-    showAlert('خطأ قراءة الصورة (CORS) — الكاميرا تمنع سحب البيكسلات مباشرة');
+  } catch {
+    showAlert('خطأ قراءة الصورة (CORS) — تأكد من فتح الموقع عبر localhost');
     return;
   }
 
@@ -368,7 +324,7 @@ async function analyzeCurrentFrame() {
   hideAlert();
 
   try {
-    const bundle = await callGeminiVision(dataUrl, apiKey);
+    const bundle = await callGeminiViaProxy(dataUrl);
     bundle.snapshot = dataUrl;
     bundle.time = new Date().toLocaleTimeString('en-US', { hour12: true });
     bundle.id = Date.now();
@@ -385,7 +341,7 @@ async function analyzeCurrentFrame() {
     }
   } catch (err) {
     console.error(err);
-    showAlert('تعذر الاتصال بـ Gemini API — تأكد إن النت (4G/Wi-Fi) شغال وإن المفتاح سليم');
+    showAlert('تعذر الاتصال بسيرفر الذكاء الاصطناعي — تأكد إن الإنترنت (4G/Wi-Fi) شغال');
   } finally {
     state.isAnalyzing = false;
     els.analyzeBtn.disabled = false;
@@ -393,7 +349,7 @@ async function analyzeCurrentFrame() {
   }
 }
 
-async function callGeminiVision(dataUrl, apiKey) {
+async function callGeminiViaProxy(dataUrl) {
   const base64 = dataUrl.split(',')[1];
   const persona = els.personaSelect.value;
   const toneRule =
@@ -452,12 +408,12 @@ async function callGeminiVision(dataUrl, apiKey) {
       if (att.grounded) payload.tools = [{ google_search: {} }];
       else payload.generationConfig.responseMimeType = 'application/json';
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${att.model}:generateContent`, {
+      const res = await fetch(`${WORKER_PROXY_URL}/?model=${encodeURIComponent(att.model)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); continue; }
+      if (!res.ok) { lastErr = new Error(`Proxy HTTP ${res.status}`); continue; }
       const json = await res.json();
       const raw = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
       const cleaned = raw.replace(/```json|```/gi, '').trim();
@@ -468,7 +424,7 @@ async function callGeminiVision(dataUrl, apiKey) {
       return parsed;
     } catch (e) { lastErr = e; }
   }
-  throw lastErr || new Error('Gemini API failed');
+  throw lastErr || new Error('AI Proxy failed');
 }
 
 // ================================================================
@@ -604,7 +560,7 @@ els.exportCsvBtn.addEventListener('click', () => {
 });
 
 // ================================================================
-// 6. On-Demand Egyptian AI Voice (Gemini TTS)
+// 6. On-Demand Egyptian AI Voice via Secure Cloudflare Proxy
 // ================================================================
 function pcmToWavUrl(base64, mime = 'audio/L16;codec=pcm;rate=24000') {
   if (!/pcm|l16/i.test(mime)) return `data:${mime};base64,${base64}`;
@@ -627,13 +583,11 @@ async function speakEgyptian(text) {
   if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
   if (state.currentAudioUrl) { URL.revokeObjectURL(state.currentAudioUrl); state.currentAudioUrl = null; }
 
-  const key = getApiKey();
-  if (!key) return;
   els.speakBtn.textContent = 'جاري التشغيل...';
   try {
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent', {
+    const res = await fetch(`${WORKER_PROXY_URL}/?model=gemini-2.5-flash-preview-tts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: `اقرأ الجملة التالية بصوت بشري طبيعي بلهجة مصرية قاهرية واضحة:\n${text}` }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } } }
@@ -664,5 +618,4 @@ function toast(msg) {
   toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3000);
 }
 
-importMagicLink();
 refreshSettingsUI();

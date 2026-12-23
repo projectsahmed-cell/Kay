@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION LITE v8.0 — Fast AI Camera Scanner</title>
+  <title>ROVER VISION LITE v8.1 — Fast AI Camera Scanner</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -19,7 +19,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.0</small></h1>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">LITE v8.1</small></h1>
         <p class="brand-sub">سريع • خفيف للأندرويد • متصل بـ ESP32-CAM و Gemini AI</p>
       </div>
     </div>
@@ -31,7 +31,7 @@
       </span>
       <button class="btn ghost small" id="settingsBtn">
         <i class="key-indicator" id="keyIndicator"></i>
-        <span>إعدادات API</span>
+        <span>الإعدادات</span>
       </button>
     </div>
   </header>
@@ -172,21 +172,14 @@
         <button class="close-btn" id="closeSettingsBtn">✕</button>
       </div>
       <div class="modal-body">
-        <p class="hint">
-          أدخل مفتاح <strong>Gemini API المجاني</strong> من
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
-          يُحفظ المفتاح محلياً على جهازك فقط.
+        <p class="hint" style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);padding:9px 11px;border-radius:8px;color:#6ee7b7;">
+          ✓ مفتاح الذكاء الاصطناعي محمي ومخفي تلقائياً عبر <strong>Cloudflare Worker Proxy</strong> — لا حاجة لإدخال أي مفاتيح.
         </p>
-
-        <div class="form-group">
-          <label>Gemini API Key</label>
-          <input type="password" id="apiKeyInput" class="field full ltr" placeholder="AIzaSy..." />
-        </div>
 
         <div class="form-group">
           <label>الموديل (Model)</label>
           <select id="modelSelect" class="field full ltr">
-            <option value="gemini-2.5-flash">gemini-2.5-flash (الأسرع والأدق — مجاني)</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash (الأسرع والأدق)</option>
             <option value="gemini-flash-latest">gemini-flash-latest</option>
           </select>
         </div>
@@ -207,11 +200,10 @@
 
         <div class="modal-actions">
           <button class="btn primary" id="saveSettingsBtn">حفظ الإعدادات</button>
-          <button class="btn ghost" id="copyMagicBtn">نسخ رابط التفعيل لجهاز آخر</button>
-          <button class="btn danger" id="clearKeyBtn">مسح المفتاح</button>
         </div>
       </div>
     </div>
+  </div>
   </div>
 
   <div class="toast hidden" id="toast"></div>
