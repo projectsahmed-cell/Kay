@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION v9.2 PRO — Unified DB + Auto-Learning AI</title>
+  <title>ROVER VISION v9.3 SHOWCASE — Unified DB + Auto-Learning AI</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=9.2" />
+  <link rel="stylesheet" href="style.css?v=9.3" />
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.2 PRO</small></h1>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.3 SHOWCASE</small></h1>
         <p class="brand-sub" id="dbBadgeText">جاري قراءة قاعدة البيانات...</p>
       </div>
     </div>
@@ -114,10 +114,46 @@
 
       <!-- Single Unified Smart Scan Button -->
       <div class="card-foot">
-        <button class="btn analyze-btn" id="scanBtn" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <span>فحص</span>
-        </button>
+        <div class="scan-main-row">
+          <button class="btn analyze-btn" id="scanBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>فحص</span>
+          </button>
+          <button class="btn phone-dual-btn" id="dualPhoneToggleBtn" type="button">
+            <span>📱 فحص موبايل (وش + ضهر)</span>
+          </button>
+        </div>
+
+        <!-- Dual-Side Phone Capture Dock (Front Screen + Back Cameras) -->
+        <div class="dual-phone-dock hidden" id="dualPhoneDock">
+          <div class="dual-dock-head">
+            <span class="dual-dock-title">📱 فحص موبايل احترافي (الوش + الضهر ← شاشة عرض واحدة)</span>
+            <button class="close-btn" id="closeDualDockBtn" type="button" style="font-size:0.95rem;">✕</button>
+          </div>
+          <div class="dual-slots">
+            <div class="dual-slot" id="frontSlot">
+              <div class="dual-preview" id="frontPreview">1. صورة الوش (الشاشة)</div>
+              <div class="dual-slot-btns">
+                <button class="btn primary" id="capFrontBtn" type="button">📷 التقاط الوش</button>
+                <label class="btn ghost" style="cursor:pointer;flex:0 0 auto;padding:6px 9px;" title="رفع صورة الوش من الجهاز">
+                  📁<input type="file" id="uploadFrontInput" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+            <div class="dual-slot" id="backSlot">
+              <div class="dual-preview" id="backPreview">2. صورة الضهر (الكاميرات)</div>
+              <div class="dual-slot-btns">
+                <button class="btn primary" id="capBackBtn" type="button">📷 التقاط الضهر</button>
+                <label class="btn ghost" style="cursor:pointer;flex:0 0 auto;padding:6px 9px;" title="رفع صورة الضهر من الجهاز">
+                  📁<input type="file" id="uploadBackInput" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+          <button class="btn analyze-btn" id="runDualPhoneBtn" type="button" disabled style="padding:9px 12px;font-size:0.86rem;">
+            ✨ تحليل الوش والضهر وعرض البطاقة المبهرة
+          </button>
+        </div>
 
         <div class="foot-opts">
           <label class="chk-pill" title="رسم مربعات التحديد والعد التنازلي التلقائي">
@@ -281,11 +317,52 @@
     </div>
   </div>
 
+  
+  <!-- Full-Screen Luxury Presentation Showcase Modal -->
+  <div class="showcase-bg hidden" id="showcaseModal">
+    <div class="showcase-card">
+      <div class="sc-header">
+        <div>
+          <span class="sc-brand-pill" id="scBadge">ROVER VISION SHOWCASE</span>
+          <h2 class="sc-title" id="scTitle">—</h2>
+          <div class="sc-subtitle" id="scSubtitle">—</div>
+        </div>
+        <button class="btn danger small" id="closeShowcaseTopBtn" type="button">✕ إغلاق</button>
+      </div>
+
+      <div class="sc-body">
+        <div class="sc-visual-col">
+          <div class="sc-photos-grid" id="scPhotosGrid"></div>
+          <div class="sc-price-cards" id="scPricesRow"></div>
+        </div>
+
+        <div class="sc-details-col">
+          <div class="sc-voice-quote" id="scSummary"></div>
+          <div>
+            <div class="section-title">المواصفات الفنية الكاملة</div>
+            <div class="specs-grid" id="scSpecsGrid"></div>
+          </div>
+          <div class="sc-pros-cons" id="scProsCons"></div>
+          <div class="sc-stores-box" id="scStoresBox"></div>
+        </div>
+      </div>
+
+      <div class="sc-footer">
+        <span class="sc-sig">ROVER VISION PRO • AI Camera Scanner • Eng:Ahmed M Hosny</span>
+        <div class="sc-actions">
+          <button class="btn ghost" id="scSpeakBtn" type="button">🔊 عرض صوتي بالمصري</button>
+          <button class="btn primary" id="scDownloadPngBtn" type="button">📸 حفظ كصورة واحدة (PNG)</button>
+          <button class="btn danger" id="closeShowcaseBtn" type="button">إغلاق</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
 
-  <script src="database.js?v=9.2"></script>
+  <script src="database.js?v=9.3"></script>
   <script src="vendor/tf.min.js"></script>
   <script src="vendor/coco-ssd.min.js"></script>
-  <script src="app.js?v=9.2"></script>
+  <script src="app.js?v=9.3"></script>
 </body>
 </html>

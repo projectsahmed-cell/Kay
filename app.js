@@ -1241,6 +1241,7 @@ function renderResult(bundle, idx = 0) {
 
   els.resultBody.innerHTML = `
     ${chipsHtml}
+    <button class="btn phone-dual-btn" type="button" onclick="openCurrentShowcase()" style="width:100%;padding:9px 12px;font-size:0.84rem;">🖼️ فتح شاشة العرض المبهرة (صورة واحدة للجنة)</button>
     <div class="res-hero">
       <img src="${bundle.snapshot}" alt="${r.ar_name}" />
       <div style="flex:1;min-width:0;">
@@ -1586,3 +1587,540 @@ initLocalDatabase();
 refreshSettingsUI();
 loadSavedHistory();
 initLocalVisionModel();
+
+
+// ================================================================
+// 10. DUAL-SIDE PHONE SCANNER (FRONT + BACK) & LUXURY SHOWCASE (v9.3)
+// ================================================================
+const dualState = {
+  frontUrl: null,
+  backUrl: null
+};
+
+const scEls = {
+  toggleBtn: document.getElementById('dualPhoneToggleBtn'),
+  dock: document.getElementById('dualPhoneDock'),
+  closeDockBtn: document.getElementById('closeDualDockBtn'),
+  frontSlot: document.getElementById('frontSlot'),
+  backSlot: document.getElementById('backSlot'),
+  frontPreview: document.getElementById('frontPreview'),
+  backPreview: document.getElementById('backPreview'),
+  capFrontBtn: document.getElementById('capFrontBtn'),
+  capBackBtn: document.getElementById('capBackBtn'),
+  uploadFrontInput: document.getElementById('uploadFrontInput'),
+  uploadBackInput: document.getElementById('uploadBackInput'),
+  runDualBtn: document.getElementById('runDualPhoneBtn'),
+
+  modal: document.getElementById('showcaseModal'),
+  closeTopBtn: document.getElementById('closeShowcaseTopBtn'),
+  closeBtn: document.getElementById('closeShowcaseBtn'),
+  badge: document.getElementById('scBadge'),
+  title: document.getElementById('scTitle'),
+  subtitle: document.getElementById('scSubtitle'),
+  photosGrid: document.getElementById('scPhotosGrid'),
+  pricesRow: document.getElementById('scPricesRow'),
+  summary: document.getElementById('scSummary'),
+  specsGrid: document.getElementById('scSpecsGrid'),
+  prosCons: document.getElementById('scProsCons'),
+  storesBox: document.getElementById('scStoresBox'),
+  speakBtn: document.getElementById('scSpeakBtn'),
+  downloadPngBtn: document.getElementById('scDownloadPngBtn')
+};
+
+function updateDualDockUI() {
+  if (dualState.frontUrl) {
+    scEls.frontSlot?.classList.add('ready');
+    if (scEls.frontPreview) scEls.frontPreview.innerHTML = `<img src="${dualState.frontUrl}" alt="الوش" />`;
+  } else {
+    scEls.frontSlot?.classList.remove('ready');
+    if (scEls.frontPreview) scEls.frontPreview.textContent = '1. صورة الوش (الشاشة)';
+  }
+
+  if (dualState.backUrl) {
+    scEls.backSlot?.classList.add('ready');
+    if (scEls.backPreview) scEls.backPreview.innerHTML = `<img src="${dualState.backUrl}" alt="الضهر" />`;
+  } else {
+    scEls.backSlot?.classList.remove('ready');
+    if (scEls.backPreview) scEls.backPreview.textContent = '2. صورة الضهر (الكاميرات)';
+  }
+
+  if (scEls.runDualBtn) {
+    scEls.runDualBtn.disabled = !(dualState.frontUrl && dualState.backUrl);
+  }
+}
+
+scEls.toggleBtn?.addEventListener('click', () => {
+  scEls.dock?.classList.toggle('hidden');
+  updateDualDockUI();
+});
+scEls.closeDockBtn?.addEventListener('click', () => scEls.dock?.classList.add('hidden'));
+
+function captureSideFromCamera(side) {
+  const media = getActiveMedia();
+  if (!media) return toast('شغّل الكاميرا (ESP32 أو كاميرا الجهاز) الأول، أو ارفع الصورة من زرار 📁');
+  const shot = safeCaptureJpeg(media, 720, 0.88);
+  if (!shot.startsWith('data:image')) return toast('تعذر التقاط الصورة من الكاميرا');
+  if (side === 'front') {
+    dualState.frontUrl = shot;
+    toast('✓ تم التقاط الوش — اقلب الموبايل دلوقتي واضغط "التقاط الضهر"');
+  } else {
+    dualState.backUrl = shot;
+    toast('✓ تم التقاط الضهر! اضغط تحليل الوش والضهر الآن');
+  }
+  updateDualDockUI();
+}
+
+function loadSideFromFile(e, side) {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const scale = Math.min(1, 720 / Math.max(img.width, img.height));
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL('image/jpeg', 0.88);
+      if (side === 'front') dualState.frontUrl = dataUrl;
+      else dualState.backUrl = dataUrl;
+      updateDualDockUI();
+      toast(side === 'front' ? '✓ تم تحميل صورة الوش' : '✓ تم تحميل صورة الضهر');
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+  e.target.value = '';
+}
+
+scEls.capFrontBtn?.addEventListener('click', () => captureSideFromCamera('front'));
+scEls.capBackBtn?.addEventListener('click', () => captureSideFromCamera('back'));
+scEls.uploadFrontInput?.addEventListener('change', (e) => loadSideFromFile(e, 'front'));
+scEls.uploadBackInput?.addEventListener('change', (e) => loadSideFromFile(e, 'back'));
+
+function loadImageAsync(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function drawContained(ctx, img, x, y, w, h) {
+  const ratio = Math.min(w / img.width, h / img.height);
+  const dw = img.width * ratio;
+  const dh = img.height * ratio;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+// Stitch Front + Back side-by-side into ONE high-clarity composite image for AI Vision
+async function stitchFrontBackImage(frontUrl, backUrl) {
+  const [fImg, bImg] = await Promise.all([loadImageAsync(frontUrl), loadImageAsync(backUrl)]);
+  const c = document.createElement('canvas');
+  c.width = 960;
+  c.height = 540;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#070b14';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  drawContained(ctx, fImg, 20, 48, 445, 472);
+  drawContained(ctx, bImg, 495, 48, 445, 472);
+
+  ctx.strokeStyle = '#00e5ff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 46, 449, 476);
+  ctx.strokeRect(493, 46, 449, 476);
+
+  ctx.fillStyle = '#00e5ff';
+  ctx.font = 'bold 20px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('FRONT SIDE (SCREEN)', 242, 32);
+  ctx.fillText('BACK SIDE (CAMERAS & BRAND LOGO)', 717, 32);
+
+  return c.toDataURL('image/jpeg', 0.88);
+}
+
+scEls.runDualBtn?.addEventListener('click', async () => {
+  if (!dualState.frontUrl || !dualState.backUrl) return toast('التقط أو ارفع الوش والضهر الأول');
+  if (state.isAnalyzing) return;
+
+  state.isAnalyzing = true;
+  state.activeAbort = new AbortController();
+  scEls.runDualBtn.disabled = true;
+  els.scanLoader.classList.remove('hidden');
+  hideAlert();
+
+  const startMs = Date.now();
+  els.loaderMsg.textContent = 'جاري تحليل الوش والضهر وتحديد موديل الموبايل... (0ث)';
+  clearInterval(state.loaderTick);
+  state.loaderTick = setInterval(() => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    els.loaderMsg.textContent = `جاري تحليل الوش والضهر وتحديد موديل الموبايل... (${sec}ث)`;
+  }, 500);
+
+  try {
+    const compositeUrl = await stitchFrontBackImage(dualState.frontUrl, dualState.backUrl);
+    let items = [];
+    let provTag = '📱 فحص مزدوج (وش + ضهر)';
+
+    try {
+      const aiBundle = await callDualVision(compositeUrl, state.activeAbort.signal);
+      items = (aiBundle.items || []).map((aiItem) => {
+        const dbMatch = matchAiItemWithCatalog(aiItem);
+        if (!dbMatch) return aiItem;
+        return {
+          ...dbMatch,
+          ...aiItem,
+          price_new_egp: (aiItem.price_new_egp && aiItem.price_new_egp !== 'غير محدد') ? aiItem.price_new_egp : dbMatch.price_new_egp,
+          places_egypt: aiItem.places_egypt?.length ? aiItem.places_egypt : dbMatch.places_egypt,
+          tip_eg: aiItem.tip_eg || dbMatch.tip_eg,
+          _matchedDb: true
+        };
+      });
+      provTag = aiBundle.provider === 'groq' ? '⚡ فحص مزدوج (وش+ضهر) • Groq' : '✨ فحص مزدوج (وش+ضهر) • Gemini';
+    } catch (aiErr) {
+      if (aiErr.message === 'CANCELLED') throw aiErr;
+      // Offline fallback to database.js phones
+      items = findDbMatchesForClass('cell phone', 0.92);
+      provTag = '📂 فحص مزدوج (وش+ضهر) • الداتا بيز';
+    }
+
+    if (!items.length) throw new Error('لم يتم التعرف على الموبايل');
+
+    // Attach Front & Back photos onto the bundle for the Luxury Showcase Card
+    const bundle = {
+      items,
+      snapshot: compositeUrl,
+      frontPhoto: dualState.frontUrl,
+      backPhoto: dualState.backUrl,
+      isDualPhone: true,
+      provider: provTag,
+      time: new Date().toLocaleTimeString('en-US', { hour12: true }),
+      id: Date.now()
+    };
+
+    if (items[0] && items[0].type !== 'unknown') {
+      saveLearnedItemToDb(items[0], null, compositeUrl, 'cell phone');
+    }
+
+    state.currentBundle = bundle;
+    state.activeItemIdx = 0;
+    state.history.unshift(bundle);
+    saveHistoryToStorage();
+    renderResult(bundle, 0);
+    renderHistory();
+
+    // Immediately launch the Full-Screen Luxury Showcase Card!
+    openShowcaseModal(bundle, 0);
+    if (isAutoVoiceOn() && items[0]?.voice_eg) speakEgyptian(items[0].voice_eg);
+  } catch (err) {
+    if (err.message === 'CANCELLED') toast('تم إلغاء الفحص');
+    else showAlert(err.message || 'تعذر تحليل الوش والضهر');
+  } finally {
+    clearInterval(state.loaderTick);
+    state.isAnalyzing = false;
+    state.activeAbort = null;
+    els.scanLoader.classList.add('hidden');
+    updateDualDockUI();
+  }
+});
+
+// Open Full-Screen Luxury Showcase Modal
+function openShowcaseModal(bundle, idx = 0) {
+  if (!bundle || !bundle.items?.length) return;
+  const r = bundle.items[idx] || bundle.items[0];
+  scEls.badge.textContent = `${r.category} • ثقة ${r.confidence || 96}% • ${bundle.provider || 'ROVER VISION'}`;
+  scEls.title.textContent = r.ar_name || '—';
+  scEls.subtitle.textContent = r.en_name || '';
+
+  // Front + Back OR Single Photo
+  if (bundle.frontPhoto && bundle.backPhoto) {
+    scEls.photosGrid.className = 'sc-photos-grid';
+    scEls.photosGrid.innerHTML = `
+      <div class="sc-photo-frame"><img src="${bundle.frontPhoto}" alt="الوش" /><span class="sc-photo-lbl">الوجه الأمامي (الشاشة)</span></div>
+      <div class="sc-photo-frame"><img src="${bundle.backPhoto}" alt="الضهر" /><span class="sc-photo-lbl">الوجه الخلفي (الكاميرات)</span></div>`;
+  } else {
+    scEls.photosGrid.className = 'sc-photos-grid single';
+    scEls.photosGrid.innerHTML = `
+      <div class="sc-photo-frame"><img src="${bundle.snapshot}" alt="${r.ar_name}" /><span class="sc-photo-lbl">لقطة الكاميرا الذكية</span></div>`;
+  }
+
+  // Prices
+  if (r.type !== 'human' && r.type !== 'unknown') {
+    scEls.pricesRow.classList.remove('hidden');
+    scEls.pricesRow.innerHTML = `
+      <div class="sc-price-card"><div class="lbl">متوسط السعر جديد في مصر</div><div class="val">${r.price_new_egp || '—'}</div></div>
+      <div class="sc-price-card used"><div class="lbl">متوسط السعر مستعمل</div><div class="val">${r.price_used_egp || '—'}</div></div>`;
+  } else {
+    scEls.pricesRow.classList.add('hidden');
+  }
+
+  scEls.summary.textContent = r.voice_eg || r.description_ar || '';
+
+  // Specs
+  scEls.specsGrid.innerHTML = Object.entries(r.specs || {})
+    .slice(0, 6)
+    .map(([k, v]) => `<div class="spec-item"><div class="k">${escapeHtml(k)}</div><div class="v">${escapeHtml(v)}</div></div>`)
+    .join('');
+
+  // Pros & Cons
+  const prosHtml = r.pros?.length
+    ? `<div><div class="section-title" style="color:#34d399;">✓ أبرز المميزات</div><ul class="bullet-list pros">${r.pros.slice(0, 3).map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`
+    : '';
+  const consHtml = r.cons?.length
+    ? `<div><div class="section-title" style="color:#fca5a5;">! ملاحظات وعيوب</div><ul class="bullet-list cons">${r.cons.slice(0, 3).map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`
+    : '';
+  scEls.prosCons.innerHTML = prosHtml + consHtml;
+
+  // Stores in Egypt
+  const stores = buildStores(r.search_query || r.en_name, r.type);
+  if (r.type !== 'human' && (r.places_egypt?.length || stores.length)) {
+    scEls.storesBox.classList.remove('hidden');
+    const placesLine = r.places_egypt?.length ? `<p style="font-size:0.8rem;color:#cbd5e1;margin-bottom:7px;">📍 ${escapeHtml(r.places_egypt.join(' • '))}</p>` : '';
+    const linksLine = stores.length ? `<div class="stores-wrap" style="margin-top:0;">${stores.map((s) => `<a href="${s.u}" target="_blank" rel="noopener" class="store-btn">${s.n} ↗</a>`).join('')}</div>` : '';
+    scEls.storesBox.innerHTML = `<div class="section-title">أماكن الشراء والمتاجر في مصر</div>${placesLine}${linksLine}`;
+  } else {
+    scEls.storesBox.classList.add('hidden');
+  }
+
+  scEls.modal.classList.remove('hidden');
+}
+
+window.openCurrentShowcase = function () {
+  if (!state.currentBundle) return toast('افحص منتج أولاً');
+  openShowcaseModal(state.currentBundle, state.activeItemIdx);
+};
+
+function closeShowcaseModal() { scEls.modal?.classList.add('hidden'); }
+scEls.closeTopBtn?.addEventListener('click', closeShowcaseModal);
+scEls.closeBtn?.addEventListener('click', closeShowcaseModal);
+scEls.modal?.addEventListener('click', (e) => { if (e.target === scEls.modal) closeShowcaseModal(); });
+scEls.speakBtn?.addEventListener('click', () => {
+  const item = getCurrentResultItem();
+  if (item?.voice_eg) speakEgyptian(item.voice_eg);
+});
+
+// Pure HTML5 Canvas Export: Render ENTIRE Showcase Card into ONE crisp PNG image!
+function drawRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawWrappedRtlText(ctx, text, rightX, startY, maxWidth, lineHeight, maxLines = 3) {
+  const words = String(text || '').split(/\s+/);
+  let line = '';
+  let y = startY;
+  let count = 0;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, rightX, y);
+      line = words[i];
+      y += lineHeight;
+      count++;
+      if (count >= maxLines - 1) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line && count < maxLines) ctx.fillText(line, rightX, y);
+  return y + lineHeight;
+}
+
+scEls.downloadPngBtn?.addEventListener('click', async () => {
+  const bundle = state.currentBundle;
+  const r = getCurrentResultItem();
+  if (!bundle || !r) return;
+
+  toast('جاري تجهيز البطاقة كصورة واحدة PNG...');
+  const W = 1200, H = 1480;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+
+  // 1. Luxury Dark Gradient Background
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#070d1f');
+  bg.addColorStop(0.5, '#0b142c');
+  bg.addColorStop(1, '#060a16');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer Glowing Frame
+  drawRoundRect(ctx, 24, 24, W - 48, H - 48, 28);
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Header Banner
+  drawRoundRect(ctx, 26, 26, W - 52, 160, 26);
+  const hGrad = ctx.createLinearGradient(0, 0, W, 0);
+  hGrad.addColorStop(0, 'rgba(99, 102, 241, 0.22)');
+  hGrad.addColorStop(1, 'rgba(0, 229, 255, 0.20)');
+  ctx.fillStyle = hGrad;
+  ctx.fill();
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#00e5ff';
+  ctx.font = 'bold 22px Tahoma, Arial, sans-serif';
+  ctx.fillText(`ROVER VISION PRO  •  ${r.category}  •  ثقة ${r.confidence || 96}%`, W - 64, 72);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 44px Tahoma, Arial, sans-serif';
+  ctx.fillText(String(r.ar_name || '').slice(0, 38), W - 64, 128);
+
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 22px Consolas, monospace';
+  ctx.fillText(String(r.en_name || '').slice(0, 44), 64, 164);
+
+  // 2. Phone Photos Section (Front + Back Side by Side OR Single)
+  const photoY = 212, photoH = 380;
+  try {
+    if (bundle.frontPhoto && bundle.backPhoto) {
+      const [fImg, bImg] = await Promise.all([loadImageAsync(bundle.frontPhoto), loadImageAsync(bundle.backPhoto)]);
+      const boxes = [
+        { img: bImg, x: 60, lbl: 'الوجه الخلفي (الكاميرات)' },
+        { img: fImg, x: 615, lbl: 'الوجه الأمامي (الشاشة)' }
+      ];
+      for (const bx of boxes) {
+        drawRoundRect(ctx, bx.x, photoY, 525, photoH, 20);
+        ctx.fillStyle = '#050a16';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        drawContained(ctx, bx.img, bx.x + 18, photoY + 18, 489, photoH - 64);
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = 'bold 20px Tahoma, Arial, sans-serif';
+        ctx.fillText(bx.lbl, bx.x + 262, photoY + photoH - 16);
+      }
+    } else {
+      const sImg = await loadImageAsync(bundle.snapshot);
+      drawRoundRect(ctx, 60, photoY, W - 120, photoH, 20);
+      ctx.fillStyle = '#050a16';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      drawContained(ctx, sImg, 90, photoY + 20, W - 180, photoH - 40);
+    }
+  } catch {}
+
+  // 3. Egypt Prices Row
+  const priceY = 620;
+  // New price (right)
+  drawRoundRect(ctx, 615, priceY, 525, 110, 18);
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.direction = 'rtl'; ctx.textAlign = 'right';
+  ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 20px Tahoma, Arial, sans-serif';
+  ctx.fillText('متوسط السعر جديد في مصر', 1115, priceY + 38);
+  ctx.fillStyle = '#34d399'; ctx.font = 'bold 34px Tahoma, Arial, sans-serif';
+  ctx.fillText(String(r.price_new_egp || '—').slice(0, 32), 1115, priceY + 86);
+
+  // Used price (left)
+  drawRoundRect(ctx, 60, priceY, 525, 110, 18);
+  ctx.fillStyle = 'rgba(14, 165, 233, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(14, 165, 233, 0.5)';
+  ctx.stroke();
+
+  ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 20px Tahoma, Arial, sans-serif';
+  ctx.fillText('متوسط السعر مستعمل في مصر', 560, priceY + 38);
+  ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 34px Tahoma, Arial, sans-serif';
+  ctx.fillText(String(r.price_used_egp || '—').slice(0, 32), 560, priceY + 86);
+
+  // 4. Summary Box
+  const sumY = 755;
+  drawRoundRect(ctx, 60, sumY, W - 120, 96, 16);
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.08)';
+  ctx.fill();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '22px Tahoma, Arial, sans-serif';
+  drawWrappedRtlText(ctx, r.voice_eg || r.description_ar || '', W - 86, sumY + 40, W - 172, 34, 2);
+
+  // 5. Specs Grid (2x2)
+  const specY = 878;
+  ctx.fillStyle = '#00e5ff'; ctx.font = 'bold 23px Tahoma, Arial, sans-serif';
+  ctx.fillText('أبرز المواصفات الفنية', W - 64, specY);
+  const specEntries = Object.entries(r.specs || {}).slice(0, 4);
+  specEntries.forEach(([k, v], idx) => {
+    const col = idx % 2; // 0 right, 1 left
+    const row = Math.floor(idx / 2);
+    const sx = col === 0 ? 615 : 60;
+    const sy = specY + 18 + row * 86;
+    drawRoundRect(ctx, sx, sy, 525, 74, 14);
+    ctx.fillStyle = '#131d36';
+    ctx.fill();
+    ctx.strokeStyle = '#1e2d4d';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8'; ctx.font = '18px Tahoma, Arial, sans-serif';
+    ctx.fillText(String(k).slice(0, 32), sx + 505, sy + 28);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 21px Tahoma, Arial, sans-serif';
+    ctx.fillText(String(v).slice(0, 42), sx + 505, sy + 58);
+  });
+
+  // 6. Pros & Cons + Egypt Stores
+  const pcY = 1095;
+  drawRoundRect(ctx, 615, pcY, 525, 160, 16);
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.08)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)'; ctx.stroke();
+  ctx.fillStyle = '#34d399'; ctx.font = 'bold 21px Tahoma, Arial, sans-serif';
+  ctx.fillText('✓ المميزات', 1115, pcY + 34);
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '19px Tahoma, Arial, sans-serif';
+  (r.pros || ['مواصفات ممتازة في فئته']).slice(0, 3).forEach((p, i) => {
+    ctx.fillText('• ' + String(p).slice(0, 44), 1115, pcY + 70 + i * 32);
+  });
+
+  drawRoundRect(ctx, 60, pcY, 525, 160, 16);
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.08)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)'; ctx.stroke();
+  ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 21px Tahoma, Arial, sans-serif';
+  ctx.fillText('! ملاحظات / عيوب', 560, pcY + 34);
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '19px Tahoma, Arial, sans-serif';
+  (r.cons?.length ? r.cons : ['تأكد من الضمان المحلي عند الشراء']).slice(0, 3).forEach((co, i) => {
+    ctx.fillText('• ' + String(co).slice(0, 44), 560, pcY + 70 + i * 32);
+  });
+
+  // Stores Strip
+  const stY = 1280;
+  drawRoundRect(ctx, 60, stY, W - 120, 86, 16);
+  ctx.fillStyle = '#10192f'; ctx.fill();
+  ctx.strokeStyle = '#1e2d4d'; ctx.stroke();
+  ctx.fillStyle = '#00e5ff'; ctx.font = 'bold 20px Tahoma, Arial, sans-serif';
+  ctx.fillText('متوفر في مصر لدى:', W - 86, stY + 34);
+  const storeText = (r.places_egypt?.length ? r.places_egypt : ['Amazon EG', 'Noon EG', 'B.TECH', 'Dream 2000']).join('  •  ');
+  ctx.fillStyle = '#f1f5f9'; ctx.font = '20px Tahoma, Arial, sans-serif';
+  ctx.fillText(storeText.slice(0, 78), W - 86, stY + 68);
+
+  // Footer Signature
+  ctx.direction = 'ltr'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#64748b'; ctx.font = 'bold 19px Consolas, monospace';
+  ctx.fillText('ROVER VISION PRO  •  Dual-Side Smart Scanner  •  Developed by Eng:Ahmed M Hosny', W / 2, H - 56);
+
+  const a = document.createElement('a');
+  const safeName = String(r.en_name || 'product').replace(/[^a-z0-9]+/gi, '_').slice(0, 28);
+  a.href = c.toDataURL('image/png');
+  a.download = `RoverVision_${safeName}.png`;
+  a.click();
+  toast('✓ تم حفظ البطاقة كصورة PNG عالية الجودة!');
+});
