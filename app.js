@@ -608,6 +608,71 @@ window.refineWithAiAndSave = () => runUnifiedSmartScan(true);
 // ================================================================
 // 4. Live Bounding Box Overlay + 2.0s Target Lock-On Countdown
 // ================================================================
+// =========================================================================
+// SMART PRODUCT LOCK FILTER v10.2 (Ignores People/Furniture/Noise & Prevents Spam)
+// =========================================================================
+const SMART_PRODUCT_MIN_SCORE = {
+  'cell phone': 0.58,
+  'laptop': 0.62,
+  'keyboard': 0.68,
+  'mouse': 0.78,      // High threshold so wires/cables are never mistaken for a mouse
+  'remote': 0.72,
+  'bottle': 0.70,
+  'cup': 0.70,
+  'book': 0.70,
+  'clock': 0.72,
+  'backpack': 0.74,
+  'handbag': 0.76,
+  'suitcase': 0.74,
+  'scissors': 0.74,
+  'car': 0.68,
+  'motorcycle': 0.70
+};
+
+const smartLockGate = {
+  cooldownUntil: 0,
+  emptySinceMs: 0,
+  lastCenter: null
+};
+
+function isUiBusyForAutoScan() {
+  if (state.isScanning || els.scanBtn?.disabled) return true;
+  if (typeof scEls !== 'undefined' && scEls.modal && !scEls.modal.classList.contains('hidden')) return true;
+  const cmpModal = document.getElementById('compareModal');
+  if (cmpModal && !cmpModal.classList.contains('hidden')) return true;
+  if (els.settingsModal && !els.settingsModal.classList.contains('hidden')) return true;
+  return false;
+}
+
+function getFilteredRealProducts(preds, natW, natH) {
+  if (!Array.isArray(preds) || !preds.length) return [];
+  const productsOnly = document.getElementById('productsOnlyChk')?.checked !== false;
+  const frameArea = Math.max(1, natW * natH);
+
+  return preds
+    .filter((p) => {
+      const cls = p.class;
+      const [bx, by, bw, bh] = p.bbox || [0, 0, 0, 0];
+      const areaRatio = (bw * bh) / frameArea;
+
+      // Reject tiny corner noise (< 3.5%) or giant full-frame background (> 86%)
+      if (areaRatio < 0.035 || areaRatio > 0.86) return false;
+
+      if (productsOnly) {
+        const minScore = SMART_PRODUCT_MIN_SCORE[cls];
+        if (!minScore) return false; // Ignore person, chair, couch, bed, dining table, etc.
+        return p.score >= minScore;
+      }
+      return p.score >= 0.60;
+    })
+    .sort((a, b) => {
+      // Prioritize cell phone & laptop first, then highest confidence
+      const prio = (c) => (c === 'cell phone' ? 3 : c === 'laptop' ? 2 : 1);
+      const dp = prio(b.class) - prio(a.class);
+      return dp !== 0 ? dp : b.score - a.score;
+    });
+}
+
 const autoDual = {
   stage: 'idle', // 'idle' | 'wait_flip' | 'capture_back' | 'done'
   waitUntil: 0
@@ -728,7 +793,17 @@ function renderHudAndCountdown() {
   ctx.clearRect(0, 0, dispW, dispH);
   els.lockHud.classList.remove('hidden');
 
-  // If currently in the 3-second flip pause after capturing Front side
+  // 1) Pause auto-capture completely while scanning or while Showcase/Compare modal is open
+  if (isUiBusyForAutoScan()) {
+    els.lockHud.className = 'lock-hud';
+    els.lockHudText.textContent = '⏸️ التتبع التلقائي متوقف مؤقتاً لحين انتهاء العرض الحالي...';
+    els.lockHudSec.textContent = '';
+    els.lockBarFill.style.width = '0%';
+    state.lockStartMs = Date.now();
+    return;
+  }
+
+  // 2) Keep the 3-second flip pause after capturing Front side of a phone
   if (autoDual.stage === 'wait_flip') {
     const remFlipMs = autoDual.waitUntil - Date.now();
     if (remFlipMs > 0) {
@@ -742,19 +817,19 @@ function renderHudAndCountdown() {
       autoDual.stage = 'capture_back';
       state.lockStartMs = Date.now();
       state.lockCompleted = false;
+      smartLockGate.lastCenter = null;
     }
   }
 
-  if (!state.predictions.length) {
-    state.lockedClass = '';
-    state.lockStartMs = 0;
-    state.lockCompleted = false;
-    els.lockHud.className = autoDual.stage === 'capture_back' ? 'lock-hud locking' : 'lock-hud';
-    els.lockHudText.textContent = autoDual.stage === 'capture_back'
-      ? '📱 وجّه ضهر الموبايل (الكاميرات) أمام الكاميرا الآن لإكمال الفحص...'
-      : '🎯 وجّه الكاميرا على العنصر (مربع التحديد + عد تنازلي)...';
-    els.lockHudSec.textContent = '';
+  // 3) Post-scan cooldown gate (prevents nonstop screenshots)
+  const now = Date.now();
+  if (autoDual.stage === 'idle' && now < smartLockGate.cooldownUntil) {
+    const remCd = ((smartLockGate.cooldownUntil - now) / 1000).toFixed(1);
+    els.lockHud.className = 'lock-hud';
+    els.lockHudText.textContent = '⏳ جاهز للمنتج التالي خلال لحظات (منع التكرار)...';
+    els.lockHudSec.textContent = `${remCd}ث`;
     els.lockBarFill.style.width = '0%';
+    state.lockStartMs = now;
     return;
   }
 
@@ -763,23 +838,61 @@ function renderHudAndCountdown() {
   const sx = dispW / natW;
   const sy = dispH / natH;
 
-  const target = state.predictions[state.selectedBoxIdx] || state.predictions[0];
-  if (target.class !== state.lockedClass) {
-    state.lockedClass = target.class;
-    state.lockStartMs = Date.now();
-    state.lockCompleted = false;
+  // 4) Filter predictions: REAL PRODUCTS ONLY (ignores people, chairs, background & low-confidence wires)
+  let validPreds = getFilteredRealProducts(state.predictions, natW, natH);
+  if (autoDual.stage === 'capture_back') {
+    validPreds = validPreds.filter((p) => p.class === 'cell phone');
   }
 
-  const elapsed = Date.now() - state.lockStartMs;
+  if (!validPreds.length) {
+    if (!smartLockGate.emptySinceMs) smartLockGate.emptySinceMs = now;
+    // Require 1.2s of empty scene before re-arming lock (prevents flicker spam!)
+    if (now - smartLockGate.emptySinceMs > 1200) {
+      state.lockedClass = '';
+      state.lockStartMs = 0;
+      state.lockCompleted = false;
+      smartLockGate.lastCenter = null;
+    }
+    els.lockHud.className = autoDual.stage === 'capture_back' ? 'lock-hud locking' : 'lock-hud';
+    els.lockHudText.textContent = autoDual.stage === 'capture_back'
+      ? '📱 وجّه ضهر الموبايل (الكاميرات) بوضوح أمام الكاميرا لإكمال الفحص...'
+      : '🎯 في انتظار رصد منتج حقيقي واضح أمام الكاميرا (موبايل، لابتوب، جهاز...)';
+    els.lockHudSec.textContent = '';
+    els.lockBarFill.style.width = '0%';
+    return;
+  }
+
+  smartLockGate.emptySinceMs = 0;
+  const target = validPreds[0];
+
+  // 5) Stability check: reset countdown if camera/product is moving fast
+  const [tbx, tby, tbw, tbh] = target.bbox;
+  const cx = (tbx + tbw / 2) / natW;
+  const cy = (tby + tbh / 2) / natH;
+  if (target.class !== state.lockedClass) {
+    state.lockedClass = target.class;
+    state.lockStartMs = now;
+    state.lockCompleted = false;
+    smartLockGate.lastCenter = { cx, cy };
+  } else if (!state.lockCompleted && smartLockGate.lastCenter) {
+    const moveDist = Math.hypot(cx - smartLockGate.lastCenter.cx, cy - smartLockGate.lastCenter.cy);
+    if (moveDist > 0.16) {
+      state.lockStartMs = now; // Moving too fast -> wait until steady
+    }
+    smartLockGate.lastCenter = { cx, cy };
+  }
+
+  const elapsed = now - state.lockStartMs;
   const pct = Math.min(100, Math.round((elapsed / LOCK_DURATION_MS) * 100));
   const remSec = Math.max(0, (LOCK_DURATION_MS - elapsed) / 1000).toFixed(1);
   const arLabel = COCO_AR_MAP[target.class]?.ar || target.class;
   const isLivePhoneDual = target.class === 'cell phone' && els.autoDualPhoneChk?.checked && state.source !== 'photo';
 
-  state.predictions.forEach((p, idx) => {
+  // Draw clean boxes ONLY for valid real products
+  validPreds.forEach((p, idx) => {
     const [bx, by, bw, bh] = p.bbox;
     const x = bx * sx, y = by * sy, w = bw * sx, h = bh * sy;
-    const isSel = idx === state.selectedBoxIdx;
+    const isSel = idx === 0;
     const color = isSel ? (state.lockCompleted ? '#10b981' : '#f59e0b') : '#00e5ff';
 
     ctx.strokeStyle = color;
@@ -809,19 +922,25 @@ function renderHudAndCountdown() {
 
   els.lockBarFill.style.width = `${pct}%`;
 
-  if (!state.lockCompleted && elapsed < LOCK_DURATION_MS) {
+  if (state.lockCompleted) {
+    els.lockHud.className = 'lock-hud locked';
+    els.lockHudText.textContent = `✅ تم فحص: ${arLabel} — شيل المنتج أو حرّك الكاميرا لمنتج جديد`;
+    els.lockHudSec.textContent = 'تم';
+    return;
+  }
+
+  if (elapsed < LOCK_DURATION_MS) {
     els.lockHud.className = 'lock-hud locking';
     if (isLivePhoneDual) {
       els.lockHudText.textContent = autoDual.stage === 'capture_back'
         ? '📱 جاري التقاط ضهر الموبايل (الكاميرات) تلقائياً...'
-        : '📱 جاري التقاط وش الموبايل تلقائياً (الخطوة 1/2)...';
+        : '📱 تم رصد موبايل! جاري التقاط الوش تلقائياً (1/2)...';
     } else {
-      els.lockHudText.textContent = `🎯 جاري فحص: ${arLabel}`;
+      els.lockHudText.textContent = `🎯 منتج مرصود: ${arLabel} — ثبّت الكاميرا...`;
     }
     els.lockHudSec.textContent = `فاضل ${remSec}ث`;
-  } else if (!state.lockCompleted && elapsed >= LOCK_DURATION_MS) {
+  } else {
     if (isLivePhoneDual && autoDual.stage === 'idle') {
-      // Step 1 complete: Auto-capture Front Side -> start 3s flip window!
       const shot = safeCaptureJpeg(media, 720, 0.88);
       if (shot.startsWith('data:image')) {
         dualState.frontUrl = shot;
@@ -830,14 +949,13 @@ function renderHudAndCountdown() {
         playConfirmBeep(false);
         toast('✓ تم التقاط الوش! اقلب الموبايل على الضهر دلوقتي...');
         autoDual.stage = 'wait_flip';
-        autoDual.waitUntil = Date.now() + 3000;
-        state.lockStartMs = Date.now();
+        autoDual.waitUntil = now + 3000;
+        state.lockStartMs = now;
       }
       return;
     }
 
     if (isLivePhoneDual && autoDual.stage === 'capture_back') {
-      // Step 2 complete: Auto-capture Back Side -> automatically analyze & open Showcase!
       const shot = safeCaptureJpeg(media, 720, 0.88);
       if (shot.startsWith('data:image')) {
         dualState.backUrl = shot;
@@ -845,6 +963,7 @@ function renderHudAndCountdown() {
         playConfirmBeep(true);
         state.lockCompleted = true;
         autoDual.stage = 'done';
+        smartLockGate.cooldownUntil = now + 7000;
         els.lockHud.className = 'lock-hud locked';
         els.lockHudText.textContent = '✅ تم التقاط الوش والضهر! جاري عرض البطاقة المبهرة...';
         els.lockHudSec.textContent = '0.0ث';
@@ -854,11 +973,13 @@ function renderHudAndCountdown() {
       return;
     }
 
-    // Standard single-shot auto-scan for non-phone items (mouse, keyboard, laptop, etc.)
+    // Standard single-shot auto-scan for real non-phone products (laptop, keyboard, etc.)
     state.lockCompleted = true;
+    smartLockGate.cooldownUntil = now + 6500;
     els.lockHud.className = 'lock-hud locked';
-    els.lockHudText.textContent = `✅ اكتمل الفحص: ${arLabel}`;
+    els.lockHudText.textContent = `✅ تم رصد وفحص: ${arLabel}`;
     els.lockHudSec.textContent = '0.0ث';
+    playConfirmBeep(false);
     runUnifiedSmartScan(false);
   }
 }
@@ -2081,6 +2202,8 @@ window.openCurrentShowcase = function () {
 function closeShowcaseModal() {
   scEls.modal?.classList.add('hidden');
   resetAutoDualCamera();
+  smartLockGate.cooldownUntil = Date.now() + 4500;
+  smartLockGate.lastCenter = null;
   state.lockedClass = '';
   state.lockStartMs = Date.now();
   state.lockCompleted = false;
