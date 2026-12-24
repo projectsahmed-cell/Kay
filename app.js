@@ -1096,6 +1096,40 @@ function getActiveMedia() {
 // ================================================================
 // 6. AI Engine Call (Used automatically when item is not in Local DB)
 // ================================================================
+function safeParseAiJson(raw) {
+  if (!raw) return null;
+  const cleaned = String(raw).replace(/```json|```/gi, '').trim();
+  const s = cleaned.indexOf('{');
+  const e = cleaned.lastIndexOf('}');
+  if (s === -1 || e === -1 || e <= s) return null;
+  const slice = cleaned.slice(s, e + 1);
+  try {
+    return JSON.parse(slice);
+  } catch {
+    let out = '', inStr = false, esc = false;
+    for (let i = 0; i < slice.length; i++) {
+      const ch = slice[i], code = slice.charCodeAt(i);
+      if (inStr) {
+        if (esc) { out += ch; esc = false; }
+        else if (ch === '\\') { out += ch; esc = true; }
+        else if (ch === '"') { out += ch; inStr = false; }
+        else if (ch === '\n') { out += '\\n'; }
+        else if (ch === '\r') { out += ''; }
+        else if (ch === '\t' || code < 32) { out += ' '; }
+        else { out += ch; }
+      } else {
+        if (ch === '"') inStr = true;
+        out += ch;
+      }
+    }
+    try {
+      return JSON.parse(out.replace(/,\s*([}\]])/g, '$1'));
+    } catch {
+      return null;
+    }
+  }
+}
+
 async function callDualVision(dataUrl, cancelSignal) {
   const base64 = dataUrl.split(',')[1];
   const persona = els.personaSelect.value;
@@ -1189,10 +1223,8 @@ async function callDualVision(dataUrl, cancelSignal) {
 
       const json = JSON.parse(rawBody);
       const rawText = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
-      const cleaned = rawText.replace(/```json|```/gi, '').trim();
-      const s = cleaned.indexOf('{'), e = cleaned.lastIndexOf('}');
-      if (s === -1 || e === -1) { lastReason = 'الرد غير مكتمل'; continue; }
-      const parsed = JSON.parse(cleaned.slice(s, e + 1));
+      const parsed = safeParseAiJson(rawText);
+      if (!parsed) { lastReason = 'الرد غير مكتمل'; continue; }
       if (!parsed.items?.length) { lastReason = 'لم يتم استخراج عناصر'; continue; }
       // Auto-strip irrelevant/empty specs like "لا يوجد" or "N/A"
       parsed.items.forEach((it) => {
