@@ -2314,3 +2314,226 @@ scEls.downloadPngBtn?.addEventListener('click', async () => {
   a.click();
   toast('✓ تم حفظ البطاقة كصورة PNG عالية الجودة!');
 });
+
+
+// =========================================================================
+// SMART ALTERNATIVES & COMPARISON ENGINE v10.1 (Phones, Tablets & Laptops)
+// =========================================================================
+const compareCache = new Map();
+
+function getComparableDeviceType(item) {
+  if (!item || item.type === 'unknown' || item.type === 'human' || item.type === 'everyday') return null;
+  const blob = `${item.category || ''} ${item.ar_name || ''} ${item.en_name || ''}`.toLowerCase();
+  if (/(laptop|macbook|thinkpad|ideapad|latitude|pavilion|victus|inspiron|zenbook|vivobook|rog|tuf|omen|لابتوب|لاب توب|كمبيوتر محمول|ماك بوك)/i.test(blob)) {
+    return 'laptop';
+  }
+  if (/(phone|iphone|galaxy|redmi|xiaomi|poco|oppo|realme|honor|vivo|infinix|tecno|pixel|oneplus|huawei|ipad|tablet|موبايل|هاتف|ايفون|آيفون|جوال|تابلت|أيباد|آيباد)/i.test(blob)) {
+    return 'phone';
+  }
+  return null;
+}
+
+function syncCompareButtons() {
+  const item = state.currentBundle?.items?.[state.activeItemIdx];
+  const devType = getComparableDeviceType(item);
+  const mainBtn = document.getElementById('compareAltBtn');
+  if (mainBtn) {
+    mainBtn.classList.toggle('hidden', !devType);
+    if (devType) {
+      mainBtn.textContent = devType === 'laptop'
+        ? '⚖️ بدائل ومقارنة اللابتوب في نفس السعر'
+        : '⚖️ بدائل ومقارنة الموبايل في نفس السعر';
+    }
+  }
+  const scBtn = document.getElementById('scCompareBtn');
+  if (scBtn) scBtn.classList.toggle('hidden', !devType);
+}
+
+function attachShowcaseCompareButton() {
+  const scModal = document.getElementById('scModal') || document.getElementById('showcaseModal');
+  if (!scModal || document.getElementById('scCompareBtn')) return;
+  const actionsBar = scModal.querySelector('.sc-actions, .sc-footer, .sc-head-actions, .showcase-actions');
+  if (!actionsBar) return;
+  const btn = document.createElement('button');
+  btn.id = 'scCompareBtn';
+  btn.type = 'button';
+  btn.className = 'btn-compare sc-inline hidden';
+  btn.textContent = '⚖️ بدائل ومقارنة في نفس السعر';
+  btn.addEventListener('click', openSmartComparisonModal);
+  actionsBar.prepend(btn);
+}
+
+function renderComparisonContent(item, data) {
+  const bodyEl = document.getElementById('cmpBody');
+  const subEl = document.getElementById('cmpSubtitle');
+  const voiceBtn = document.getElementById('cmpSpeakBtn');
+  const mainName = item.en_name || item.ar_name;
+
+  if (subEl) {
+    subEl.textContent = `الجهاز المفحوص: ${item.ar_name} (${data.price_tier_ar || item.price_new_egp || 'السوق المصري'})`;
+  }
+
+  if (voiceBtn) {
+    if (data.voice_summary_eg) {
+      voiceBtn.classList.remove('hidden');
+      voiceBtn.onclick = () => speakEgyptian(data.voice_summary_eg);
+    } else {
+      voiceBtn.classList.add('hidden');
+    }
+  }
+
+  const alts = Array.isArray(data.alternatives) ? data.alternatives.slice(0, 3) : [];
+  const rows = Array.isArray(data.comparison_rows) ? data.comparison_rows : [];
+  const verdicts = Array.isArray(data.when_to_buy) ? data.when_to_buy : [];
+
+  const altsHtml = alts.map((a) => `
+    <div class="cmp-alt-card">
+      <div class="cmp-alt-name">${a.name || 'بديل مقترح'}</div>
+      <div class="cmp-alt-price">💰 ${a.price_egp || 'نفس الفئة السعرية'}</div>
+      <div class="cmp-alt-pro">✅ <strong>أقوى ميزة:</strong> ${a.key_strength || '—'}</div>
+      <div class="cmp-alt-con">⚠️ <strong>نقطة الضعف:</strong> ${a.weakness || '—'}</div>
+    </div>`).join('');
+
+  const tableHeaderCols = [mainName, ...alts.map((a) => a.name || 'بديل')];
+  const tableHeadHtml = `<tr><th>وجه المقارنة</th>${tableHeaderCols.map((c, idx) => `<th class="${idx === 0 ? 'is-main' : ''}">${idx === 0 ? '📌 ' + c : c}</th>`).join('')}</tr>`;
+
+  const tableRowsHtml = rows.map((r) => {
+    const vals = [r.scanned || '—', ...(Array.isArray(r.alts) ? r.alts : [])];
+    while (vals.length < tableHeaderCols.length) vals.push('—');
+    return `<tr><td>${r.aspect || ''}</td>${vals.slice(0, tableHeaderCols.length).map((v, idx) => `<td class="${idx === 0 ? 'is-main' : ''}">${v}</td>`).join('')}</tr>`;
+  }).join('');
+
+  const verdictsHtml = verdicts.map((v, idx) => `
+    <div class="cmp-verdict-card ${idx === 0 ? 'main-pick' : ''}">
+      <div class="cmp-verdict-title">${idx === 0 ? '🏆 ' : '🎯 '}أجيب ${v.device || ''} إمتى؟</div>
+      <div class="cmp-verdict-text">${v.reason || ''}</div>
+    </div>`).join('');
+
+  bodyEl.innerHTML = `
+    <div>
+      <h3 class="cmp-sec-title">🔥 أقوى البدائل في السوق المصري (نفس الفئة السعرية)</h3>
+      <div class="cmp-alts-grid">${altsHtml}</div>
+    </div>
+    ${rows.length ? `
+    <div>
+      <h3 class="cmp-sec-title">📊 جدول المقارنة المباشرة</h3>
+      <div class="cmp-table-wrap"><table class="cmp-table"><thead>${tableHeadHtml}</thead><tbody>${tableRowsHtml}</tbody></table></div>
+    </div>` : ''}
+    <div>
+      <h3 class="cmp-sec-title">🧠 الخلاصة الذكية: أشتري ده إمتى وده إمتى؟</h3>
+      <div class="cmp-verdicts">${verdictsHtml}</div>
+    </div>`;
+}
+
+async function openSmartComparisonModal() {
+  const item = state.currentBundle?.items?.[state.activeItemIdx];
+  const devType = getComparableDeviceType(item);
+  if (!item || !devType) return;
+
+  const modal = document.getElementById('compareModal');
+  const bodyEl = document.getElementById('cmpBody');
+  const titleEl = document.getElementById('cmpTitle');
+  const voiceBtn = document.getElementById('cmpSpeakBtn');
+  if (!modal || !bodyEl) return;
+
+  modal.classList.remove('hidden');
+  voiceBtn?.classList.add('hidden');
+  titleEl.textContent = devType === 'laptop'
+    ? `⚖️ بدائل ومقارنة اللابتوب: ${item.ar_name}`
+    : `⚖️ بدائل ومقارنة الموبايل: ${item.ar_name}`;
+
+  const cacheKey = `${devType}::${(item.en_name || item.ar_name || '').toLowerCase().trim()}`;
+  if (compareCache.has(cacheKey)) {
+    renderComparisonContent(item, compareCache.get(cacheKey));
+    return;
+  }
+
+  bodyEl.innerHTML = `
+    <div class="cmp-loading">
+      <div class="cmp-spinner"></div>
+      <div>جاري تحليل أقوى 3 بدائل في السوق المصري وإعداد جدول المقارنة...</div>
+    </div>`;
+
+  const aspects = devType === 'laptop'
+    ? '["السعر في مصر", "المعالج", "كارت الشاشة", "الشاشة والرام", "أفضل استخدام"]'
+    : '["السعر في مصر", "المعالج والأداء", "الشاشة", "الكاميرا", "البطارية والشحن"]';
+
+  const cmpPrompt = `أنت خبير مبيعات ومقارنات تقنية في السوق المصري.
+المستخدم فحص جهاز: "${item.en_name || item.ar_name}" (${item.ar_name})
+النوع: ${devType === 'laptop' ? 'لابتوب' : 'موبايل / تابلت'}
+متوسط السعر في مصر: ${item.price_new_egp || 'متوسط الفئة'}
+
+المطلوب بدقة واختصار عملي (مناسب للعرض في جدول):
+1. اقترح أقوى 3 بدائل حقيقية متوفرة في السوق المصري في نفس الفئة السعرية تقريباً.
+2. قارن بين الجهاز المفحوص والـ 3 بدائل في العناصر دي بالترتيب: ${aspects}.
+3. اكتب ملخص واضح ومباشر "أجيب كل جهاز إمتى؟" (أول عنصر للجهاز المفحوص ثم الـ 3 بدائل).
+4. اكتب ملخص صوتي مصري طبيعي في جملتين (voice_summary_eg) يلخص قرار الشراء.
+
+أرجع JSON صحيح فقط بدون أي كلام خارجه:
+{
+  "price_tier_ar": "الفئة السعرية بالجنيه المصري",
+  "alternatives": [
+    { "name": "اسم البديل 1", "price_egp": "السعر بالجنيه", "key_strength": "أقوى ميزة باختصار", "weakness": "نقطة الضعف باختصار" },
+    { "name": "اسم البديل 2", "price_egp": "السعر بالجنيه", "key_strength": "أقوى ميزة", "weakness": "نقطة الضعف" },
+    { "name": "اسم البديل 3", "price_egp": "السعر بالجنيه", "key_strength": "أقوى ميزة", "weakness": "نقطة الضعف" }
+  ],
+  "comparison_rows": [
+    { "aspect": "وجه المقارنة", "scanned": "قيمة الجهاز المفحوص", "alts": ["قيمة بديل 1", "قيمة بديل 2", "قيمة بديل 3"] }
+  ],
+  "when_to_buy": [
+    { "device": "${item.en_name || item.ar_name}", "reason": "هاته لو أنت عايز..." },
+    { "device": "اسم البديل 1", "reason": "هاته لو الأولوية عندك..." },
+    { "device": "اسم البديل 2", "reason": "هاته لو..." },
+    { "device": "اسم البديل 3", "reason": "هاته لو..." }
+  ],
+  "voice_summary_eg": "ملخص صوتي بالمصري في جملتين عن قرار الشراء."
+}`;
+
+  const proxyUrl = getProxyUrl();
+  const apiKey = getApiKey();
+  const payload = JSON.stringify({
+    contents: [{ parts: [{ text: cmpPrompt }] }],
+    generationConfig: { temperature: 0.25 }
+  });
+
+  const endpoints = [];
+  if (proxyUrl) endpoints.push({ url: `${proxyUrl}/?engine=auto&nocache=1`, headers: { 'Content-Type': 'application/json' } });
+  if (apiKey) endpoints.push({ url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey } });
+
+  let parsed = null;
+  for (const ep of endpoints) {
+    try {
+      const res = await fetchWithTimeout(ep.url, { method: 'POST', headers: ep.headers, body: payload }, 18000);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const rawText = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+      parsed = safeParseAiJson(rawText);
+      if (parsed?.alternatives?.length) break;
+    } catch {}
+  }
+
+  if (!parsed?.alternatives?.length) {
+    bodyEl.innerHTML = `<div class="cmp-loading" style="color:#fca5a5;">تعذر تحميل المقارنة حالياً — تأكد من الاتصال بالإنترنت وحاول مرة أخرى.</div>`;
+    return;
+  }
+
+  compareCache.set(cacheKey, parsed);
+  renderComparisonContent(item, parsed);
+}
+
+(function initCompareFeature() {
+  attachShowcaseCompareButton();
+  document.getElementById('compareAltBtn')?.addEventListener('click', openSmartComparisonModal);
+  document.getElementById('cmpCloseBtn')?.addEventListener('click', () => {
+    document.getElementById('compareModal')?.classList.add('hidden');
+  });
+  document.getElementById('compareModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'compareModal') e.currentTarget.classList.add('hidden');
+  });
+
+  // Auto-sync compare button visibility whenever result UI updates
+  const resultPanel = document.getElementById('speakBtn')?.closest('section, .card, .panel, main') || document.body;
+  const obs = new MutationObserver(() => syncCompareButtons());
+  obs.observe(resultPanel, { childList: true, subtree: true });
+  syncCompareButtons();
+})();
