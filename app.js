@@ -363,15 +363,15 @@ els.dbBrowserSelect?.addEventListener('change', () => {
   if (!item) return;
   const media = getActiveMedia();
   const snap = item.snapshot || (media ? safeCaptureJpeg(media, 240, 0.7) : 'icon.svg');
-  presentItemsBundle([item], snap, item._learned ? '📂 الداتا بيز (متعلم بالـ AI)' : '📂 قاعدة البيانات المحلية');
+  presentItemsBundle([item], snap, item._learned ? '📂 الداتا بيز (متعلم بالـ AI)' : '⚡ فحص فوري');
   els.dbBrowserSelect.value = '';
 });
 
 function updateTopBadge() {
   const trackTxt = state.detectorStatus === 'ready'
     ? 'التتبع الحي: نشط'
-    : (state.detectorStatus === 'loading' ? 'التتبع الحي: جاري التحميل...' : 'التتبع الحي: فحص مباشر');
-  els.dbBadgeText.textContent = `الداتا بيز: ${state.dbItems.length} عنصر (${state.learnedItems.length} متعلّم) • ${trackTxt}`;
+    : (state.detectorStatus === 'loading' ? 'جاري تهيئة الكاميرا...' : 'جاهز للفحص الذكي');
+  els.dbBadgeText.textContent = `نظام الرؤية الذكي التلقائي • ${trackTxt}`;
 }
 
 async function initLocalVisionModel() {
@@ -502,7 +502,7 @@ async function runUnifiedSmartScan(forceAI = false) {
   if (!forceAI) {
     const exactLearned = findLearnedByFingerprint(fp) || findLearnedByFingerprint(fullFp);
     if (exactLearned) {
-      presentItemsBundle([exactLearned], snap, '📂 الداتا بيز (متطابق بالصورة)');
+      presentItemsBundle([exactLearned], snap, '⚡ تعرف فوري');
       toast(`تم التعرف فوراً من الداتا بيز: ${exactLearned.ar_name}`);
       return;
     }
@@ -542,8 +542,8 @@ async function runUnifiedSmartScan(forceAI = false) {
 
       const primary = enrichedItems[0];
       const provTag = primary?._matchedDb
-        ? '📂 متطابق مع الداتا بيز + AI'
-        : (bundle.provider === 'groq' ? '⚡ AI (حُفظ بالداتا بيز)' : '✨ AI (حُفظ بالداتا بيز)');
+        ? '✨ تعرف ذكي دقيق'
+        : (bundle.provider === 'groq' ? '⚡ تعرف ذكي فائق' : '✨ تعرف ذكي دقيق');
 
       if (primary && primary.type !== 'unknown') {
         saveLearnedItemToDb(primary, fullFp || fp, snap, activePred?.class || '');
@@ -583,7 +583,7 @@ async function runUnifiedSmartScan(forceAI = false) {
   if (pred) {
     const dbMatches = findDbMatchesForClass(pred.class, pred.score);
     if (dbMatches.length > 0) {
-      presentItemsBundle(dbMatches, snap, '📂 قاعدة البيانات المحلية (أوفلاين)');
+      presentItemsBundle(dbMatches, snap, '⚡ فحص فوري');
       toast(`تم الفحص أوفلاين من الداتا بيز (${dbMatches[0].ar_name})`);
       return;
     }
@@ -1112,13 +1112,13 @@ async function callDualVision(dataUrl, cancelSignal) {
       "ar_name": "الاسم الواضح بالعربية",
       "category": "التصنيف بالعربية",
       "confidence": 90,
-      "description_ar": "وصف دقيق في جملتين بالعربية.",
+      "description_ar": "وصف تفصيلي غني وشامل في 3 إلى 4 جمل بالعربية يوضح الفئة والاستخدام والأداء.",
       "voice_eg": "ملخص صوتي بالمصري في جملتين.",
       "price_new_egp": "متوسط السعر جديد في مصر بالجنيه",
       "price_used_egp": "متوسط السعر مستعمل في مصر",
-      "specs": { "المواصفة 1": "القيمة", "المواصفة 2": "القيمة", "المواصفة 3": "القيمة", "المواصفة 4": "القيمة" },
-      "pros": ["ميزة 1", "ميزة 2"],
-      "cons": ["ملاحظة 1"],
+      "specs": { "الماركة والموديل": "القيمة", "المعالج / النوع": "القيمة", "الشاشة / الخامات": "القيمة", "الكاميرا / الميزة الأبرز": "القيمة", "البطارية / الطاقة": "القيمة", "الذاكرة / الأبعاد": "القيمة", "سنة الإصدار / المنشأ": "القيمة" },
+      "pros": ["ميزة 1", "ميزة 2", "ميزة 3"],
+      "cons": ["عيب أو ملاحظة 1", "ملاحظة 2"],
       "places_egypt": ["أشهر مكان بيع في مصر 1", "مكان 2"],
       "tip_eg": "نصيحة سريعة في مصر.",
       "search_query": "Short English search query"
@@ -1216,7 +1216,7 @@ function renderResult(bundle, idx = 0) {
   const r = items[idx] || items[0];
   els.speakBtn.classList.toggle('hidden', !r?.voice_eg);
 
-  const srcTag = bundle.provider || (r._fromDb ? '📂 قاعدة البيانات المحلية' : '✨ AI');
+  const srcTag = bundle.provider || (r._fromDb ? '⚡ فحص فوري' : '✨ AI');
   const chipsHtml = items.length > 1
     ? `<div class="multi-chips">${items.map((it, i) => `<button class="item-chip ${i === idx ? 'active' : ''}" onclick="pickResultItem(${i})">${i + 1}. ${it.ar_name}</button>`).join('')}</div>`
     : '';
@@ -1236,7 +1236,7 @@ function renderResult(bundle, idx = 0) {
   const stores = buildStores(r.search_query || r.en_name, r.type);
 
   const refineBanner = (r._fromDb && !r._learned && getActiveMedia())
-    ? `<button class="btn ghost small" type="button" onclick="refineWithAiAndSave()" style="width:100%;border-style:dashed;">✨ مش ده الموديل بالظبط؟ حدده بالـ AI واحفظه تلقائياً في الداتا بيز</button>`
+    ? `<button class="btn ghost small" type="button" onclick="refineWithAiAndSave()" style="width:100%;border-style:dashed;">✨ إعادة التحليل الدقيق لتفاصيل أكتر</button>`
     : '';
 
   els.resultBody.innerHTML = `
@@ -1862,7 +1862,7 @@ function openShowcaseModal(bundle, idx = 0) {
 
   // Specs
   scEls.specsGrid.innerHTML = Object.entries(r.specs || {})
-    .slice(0, 6)
+    .slice(0, 8)
     .map(([k, v]) => `<div class="spec-item"><div class="k">${escapeHtml(k)}</div><div class="v">${escapeHtml(v)}</div></div>`)
     .join('');
 

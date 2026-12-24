@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION v9.3 SHOWCASE — Unified DB + Auto-Learning AI</title>
+  <title>ROVER VISION v9.4 AUTO — Unified DB + Auto-Learning AI</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=9.3" />
+  <link rel="stylesheet" href="style.css?v=9.4" />
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.3 SHOWCASE</small></h1>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.4 AUTO</small></h1>
         <p class="brand-sub" id="dbBadgeText">جاري قراءة قاعدة البيانات...</p>
       </div>
     </div>
@@ -166,12 +166,6 @@
             <option value="witty">دردشة مصرية مرحة</option>
           </select>
         </div>
-
-        <div class="db-quick-row">
-          <select id="dbBrowserSelect" class="field" style="flex:1;">
-            <option value="">📂 استعراض قاعدة البيانات المتخزنة...</option>
-          </select>
-        </div>
       </div>
     </section>
 
@@ -180,7 +174,7 @@
       <div class="card-head">
         <div>
           <h2>نتيجة الفحص والتفاصيل</h2>
-          <span class="sub">قاعدة البيانات المحلية أولاً • تعلّم تلقائي بالـ AI</span>
+          <span class="sub">تعرف تلقائي شامل • المواصفات التفصيلية والأسعار في مصر</span>
         </div>
         <button class="btn ghost small hidden" id="speakBtn">استماع بالمصري</button>
       </div>
@@ -200,7 +194,6 @@
         <h2>السجل المحفوظ على الجهاز (<span id="logCount">0</span>)</h2>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn ghost small" id="exportDbBtn">تصدير الداتا بيز</button>
         <button class="btn ghost small" id="exportCsvBtn">تصدير CSV</button>
         <button class="btn danger small" id="clearLogBtn">مسح السجل</button>
       </div>
@@ -360,9 +353,9 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="database.js?v=9.3"></script>
+  <script src="database.js?v=9.4"></script>
   <script src="vendor/tf.min.js"></script>
   <script src="vendor/coco-ssd.min.js"></script>
-  <script src="app.js?v=9.3"></script>
+  <script src="app.js?v=9.4"></script>
 </body>
 </html>
