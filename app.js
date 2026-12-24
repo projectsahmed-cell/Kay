@@ -2657,3 +2657,197 @@ async function openSmartComparisonModal() {
   obs.observe(resultPanel, { childList: true, subtree: true });
   syncCompareButtons();
 })();
+
+
+// =========================================================================
+// GOOGLE LENS VISUAL MATCHES & LOOKALIKE MODELS VIEWER (v10.4 LENS-MATCH)
+// =========================================================================
+const lookalikeLookupCache = new Map();
+let _lastLookalikeSig = '';
+
+function ensureLookalikeBoxEl() {
+  let box = document.getElementById('lookalikeBox');
+  if (box) return box;
+  const anchor = document.getElementById('compareAltBtn') || document.getElementById('speakBtn');
+  const parent = anchor?.closest('section, .card, .panel') || anchor?.parentElement;
+  if (!parent) return null;
+  box = document.createElement('div');
+  box.id = 'lookalikeBox';
+  box.className = 'lookalike-box hidden';
+  const btnRow = anchor.parentElement;
+  if (btnRow && btnRow.parentElement) {
+    btnRow.insertAdjacentElement('afterend', box);
+  } else {
+    parent.appendChild(box);
+  }
+  return box;
+}
+
+function renderLookalikeModelsBox() {
+  const box = ensureLookalikeBoxEl();
+  if (!box) return;
+  const item = state.currentBundle?.items?.[state.activeItemIdx];
+  if (!item || item.type === 'unknown' || item.type === 'human') {
+    if (!box.classList.contains('hidden')) box.classList.add('hidden');
+    _lastLookalikeSig = '';
+    return;
+  }
+
+  const aiLookalikes = Array.isArray(item.lookalike_models) ? item.lookalike_models : [];
+  const lensRaw = Array.isArray(item.lens_matches) ? item.lens_matches : [];
+  const sig = `${item.en_name || item.ar_name}::${aiLookalikes.length}::${lensRaw.length}`;
+  if (sig === _lastLookalikeSig) return;
+  _lastLookalikeSig = sig;
+
+  if (!aiLookalikes.length && !lensRaw.length) {
+    box.classList.add('hidden');
+    return;
+  }
+
+  const mainLower = String(item.en_name || item.ar_name || '').toLowerCase();
+  const chips = [];
+  const seen = new Set();
+
+  for (const m of aiLookalikes) {
+    const name = String(m?.name || m || '').trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key) || key === mainLower) continue;
+    seen.add(key);
+    chips.push({ name, note: m?.reason_ar || 'شكل وتصميم متطابق — اضغط لعرض المواصفات والسعر في مصر' });
+  }
+
+  // Fallback: extract distinct candidate titles from Google Lens if AI didn't list enough lookalikes
+  if (chips.length < 3 && lensRaw.length) {
+    for (const lm of lensRaw) {
+      const cleanTitle = String(lm.title || '').split(/[|\-–—:]/)[0].trim().slice(0, 48);
+      const key = cleanTitle.toLowerCase();
+      if (!cleanTitle || seen.has(key) || key === mainLower) continue;
+      seen.add(key);
+      chips.push({ name: cleanTitle, note: lm.source ? `مرصود عبر Google Lens (${lm.source})` : 'مطابقة بصرية عبر Google Lens' });
+      if (chips.length >= 4) break;
+    }
+  }
+
+  if (!chips.length) {
+    box.classList.add('hidden');
+    return;
+  }
+
+  box.innerHTML = `
+    <div class="lookalike-head">
+      <span>🔍 أشكال متطابقة ومطابقات بصرية محتملة (اضغط لعرض سعره ومواصفاته)</span>
+      ${item.lens_verified ? '<span class="lookalike-badge">🟢 Google Lens Verified</span>' : ''}
+    </div>
+    <div class="lookalike-chips"></div>
+  `;
+
+  const wrap = box.querySelector('.lookalike-chips');
+  chips.forEach((c) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lookalike-chip';
+    btn.innerHTML = `<strong>📱 ${c.name}</strong><small>${c.note}</small>`;
+    btn.addEventListener('click', () => openLookalikeModelDetails(c.name));
+    wrap.appendChild(btn);
+  });
+
+  box.classList.remove('hidden');
+}
+
+async function openLookalikeModelDetails(modelName) {
+  const modal = document.getElementById('compareModal');
+  const bodyEl = document.getElementById('cmpBody');
+  const titleEl = document.getElementById('cmpTitle');
+  const subEl = document.getElementById('cmpSubtitle');
+  const voiceBtn = document.getElementById('cmpSpeakBtn');
+  if (!modal || !bodyEl) return;
+
+  modal.classList.remove('hidden');
+  voiceBtn?.classList.add('hidden');
+  titleEl.textContent = `🔍 تفاصيل الموديل المتطابق: ${modelName}`;
+  if (subEl) subEl.textContent = 'سحب حي للمواصفات الرسمية والأسعار الحالية في السوق المصري';
+
+  const renderModel = (d) => {
+    if (voiceBtn) {
+      if (d.voice_eg) {
+        voiceBtn.classList.remove('hidden');
+        voiceBtn.onclick = () => speakEgyptian(d.voice_eg);
+      } else {
+        voiceBtn.classList.add('hidden');
+      }
+    }
+    const specsEntries = Object.entries(d.specs || {});
+    const specsHtml = specsEntries.map(([k, v]) => `
+      <div class="lookalike-spec-card">
+        <div class="lookalike-spec-k">${k}</div>
+        <div class="lookalike-spec-v">${v}</div>
+      </div>`).join('') || '<div class="lookalike-spec-card">لم تتوفر مواصفات تفصيلية حالياً.</div>';
+
+    const prosHtml = (d.pros || []).map((p) => `<li>✅ ${p}</li>`).join('');
+    const consHtml = (d.cons || []).map((c) => `<li>⚠️ ${c}</li>`).join('');
+    const placesHtml = (d.places_egypt || []).join(' • ');
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:#0f172a;border:1px solid #1e2d4d;border-radius:14px;padding:14px;">
+        ${d.official_image ? `<img src="${d.official_image}" alt="${d.en_name}" style="width:96px;height:96px;object-fit:contain;background:#fff;border-radius:12px;padding:6px;" />` : ''}
+        <div style="flex:1;min-width:220px;">
+          <div style="font-size:1.15rem;font-weight:900;color:#fff;">${d.ar_name || modelName}</div>
+          <div style="font-size:0.84rem;color:#94a3b8;margin:4px 0 8px;">${d.summary_ar || ''}</div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <span style="background:rgba(16,185,129,0.16);color:#34d399;border:1px solid rgba(16,185,129,0.4);padding:5px 10px;border-radius:8px;font-weight:800;font-size:0.85rem;">💰 جديد في مصر: ${d.price_new_egp || '—'}</span>
+            <span style="background:rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);padding:5px 10px;border-radius:8px;font-weight:700;font-size:0.85rem;">♻️ مستعمل: ${d.price_used_egp || '—'}</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3 class="cmp-sec-title">⚙️ المواصفات الرسمية</h3>
+        <div class="lookalike-lookup-grid">${specsHtml}</div>
+      </div>
+      ${(prosHtml || consHtml) ? `
+      <div class="cmp-verdicts">
+        ${prosHtml ? `<div class="cmp-verdict-card main-pick"><div class="cmp-verdict-title">أبرز المميزات</div><ul style="margin:0;padding-right:18px;color:#e2e8f0;font-size:0.84rem;line-height:1.6;">${prosHtml}</ul></div>` : ''}
+        ${consHtml ? `<div class="cmp-verdict-card"><div class="cmp-verdict-title">ملاحظات / عيوب</div><ul style="margin:0;padding-right:18px;color:#fca5a5;font-size:0.84rem;line-height:1.6;">${consHtml}</ul></div>` : ''}
+      </div>` : ''}
+      ${placesHtml ? `<div style="color:#94a3b8;font-size:0.84rem;">🏬 <strong style="color:#fff;">أماكن البيع في مصر:</strong> ${placesHtml}</div>` : ''}
+    `;
+  };
+
+  const key = modelName.toLowerCase().trim();
+  if (lookalikeLookupCache.has(key)) {
+    renderModel(lookalikeLookupCache.get(key));
+    return;
+  }
+
+  bodyEl.innerHTML = `
+    <div class="cmp-loading">
+      <div class="cmp-spinner"></div>
+      <div>جاري سحب المواصفات الرسمية والأسعار الحية في مصر لـ ${modelName}...</div>
+    </div>`;
+
+  try {
+    const proxyUrl = getProxyUrl();
+    const res = await fetchWithTimeout(`${proxyUrl}/?lookup=1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model_name: modelName })
+    }, 18000);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    if (!json?.item) throw new Error('Empty lookup');
+    lookalikeLookupCache.set(key, json.item);
+    renderModel(json.item);
+  } catch (e) {
+    bodyEl.innerHTML = `<div class="cmp-loading" style="color:#fca5a5;">تعذر سحب تفاصيل ${modelName} حالياً — تأكد من رفع Worker v4.2 والإنترنت وحاول تاني.</div>`;
+  }
+}
+
+(function initLookalikeViewer() {
+  let _laRaf = 0;
+  const host = document.getElementById('speakBtn')?.closest('section, .card, .panel') || document.body;
+  const obs = new MutationObserver(() => {
+    if (_laRaf) return;
+    _laRaf = requestAnimationFrame(() => { _laRaf = 0; renderLookalikeModelsBox(); });
+  });
+  obs.observe(host, { childList: true, subtree: true });
+  renderLookalikeModelsBox();
+})();
