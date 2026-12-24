@@ -517,6 +517,7 @@ async function runUnifiedSmartScan(forceAI = false) {
   }
 
   // STEP 2: Fast AI Brand/Object Recognition (distinguishes Samsung/Apple/Xiaomi/Honor, House Key, Wallet...) + Match with database.js
+  let aiFailReason = '';
   const dataUrl = safeCaptureJpeg(media, 768, 0.82);
   if (navigator.onLine && dataUrl.startsWith('data:image')) {
     state.isAnalyzing = true;
@@ -562,7 +563,8 @@ async function runUnifiedSmartScan(forceAI = false) {
       return;
     } catch (err) {
       if (err.message === 'CANCELLED') { toast('تم إلغاء الفحص'); return; }
-      console.warn('AI unavailable, falling back to Offline Local DB:', err.message);
+      aiFailReason = err.message;
+      console.warn('Cloud AI error:', err.message);
     } finally {
       clearInterval(state.loaderTick);
       state.isAnalyzing = false;
@@ -595,7 +597,7 @@ async function runUnifiedSmartScan(forceAI = false) {
     }
   }
 
-  showAlert('تعذر الاتصال بالإنترنت ولم يتم رصد عنصر أوفلاين — يمكنك اختيار العنصر من قائمة الداتا بيز بالأسفل.');
+  showAlert(aiFailReason ? `فشل الفحص السحابي: ${aiFailReason}` : 'لم يتم رصد عنصر واضح — تأكد من وضوح الصورة والاتصال.');
 }
 
 els.scanBtn.addEventListener('click', () => runUnifiedSmartScan(false));
@@ -1157,10 +1159,13 @@ async function callDualVision(dataUrl, cancelSignal) {
   if (useGrounding) payload.tools = [{ google_search: {} }];
 
   const routes = [];
-  if (mode === 'direct' && apiKey) routes.push({ kind: 'direct', timeout: 14000 });
-  else {
-    routes.push({ kind: 'proxy', timeout: 22000 });
-    if (apiKey) routes.push({ kind: 'direct', timeout: 14000 });
+  if (mode === 'direct' && apiKey) {
+    routes.push({ kind: 'direct', timeout: 15000 });
+  } else if (mode === 'proxy') {
+    routes.push({ kind: 'proxy', timeout: 30000 });
+  } else {
+    routes.push({ kind: 'proxy', timeout: 30000 });
+    if (apiKey) routes.push({ kind: 'direct', timeout: 15000 });
   }
 
   let lastReason = '';
