@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION v9.8 CLOUD — Unified DB + Auto-Learning AI</title>
+  <title>ROVER VISION v9.9 AUTO-DUAL — Unified DB + Auto-Learning AI</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=9.8" />
+  <link rel="stylesheet" href="style.css?v=9.9" />
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.8 CLOUD</small></h1>
+        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v9.9 AUTO-DUAL</small></h1>
         <p class="brand-sub" id="dbBadgeText">جاري قراءة قاعدة البيانات...</p>
       </div>
     </div>
@@ -161,6 +161,11 @@
             <span>مربعات التحديد + العد التنازلي التلقائي</span>
           </label>
 
+          <label class="chk-pill" title="للكاميرا الحية: يلتقط وش الموبايل في ثانيتين ثم ينتظر 3 ثواني لقلبه ويلتقط الضهر ويعرض البطاقة تلقائياً">
+            <input type="checkbox" id="autoDualPhoneChk" checked />
+            <span>📱 التقاط تلقائي (وش + ضهر للموبايل)</span>
+          </label>
+
           <select id="personaSelect" class="field small-select">
             <option value="academic">أسلوب علمي للجنة</option>
             <option value="witty">دردشة مصرية مرحة</option>
@@ -237,7 +242,6 @@
           <label>موديل Groq</label>
           <select id="groqModelSelect" class="field full ltr">
             <option value="meta-llama/llama-4-scout-17b-16e-instruct">Llama 4 Scout 17B Vision</option>
-            <option value="meta-llama/llama-4-maverick-17b-128e-instruct">Llama 4 Maverick 17B Vision</option>
           </select>
         </div>
 
@@ -353,9 +357,9 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="database.js?v=9.8"></script>
+  <script src="database.js?v=9.9"></script>
   <script src="vendor/tf.min.js"></script>
   <script src="vendor/coco-ssd.min.js"></script>
-  <script src="app.js?v=9.8"></script>
+  <script src="app.js?v=9.9"></script>
 </body>
 </html>
