@@ -1724,17 +1724,27 @@ async function speakEgyptian(text) {
   els.speakBtn.textContent = 'جاري تشغيل الصوت...';
   for (const r of ttsRoutes) {
     try {
-      const res = await fetchWithTimeout(r.url, { method: 'POST', headers: r.headers, body }, 10000);
-      if (!res.ok) continue;
+      const res = await fetchWithTimeout(r.url, { method: 'POST', headers: r.headers, body }, 18000);
+      if (!res.ok) { console.warn('TTS HTTP', res.status); continue; }
       const data = await res.json();
-      const part = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-      if (!part) continue;
-      state.currentAudioUrl = pcmToWavUrl(part.inlineData.data, part.inlineData.mimeType);
+      const part = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data || p.inline_data?.data);
+      const inline = part?.inlineData || part?.inline_data;
+      if (!inline?.data) continue;
+      const mime = inline.mimeType || inline.mime_type || 'audio/mpeg';
+      if (/pcm|l16/i.test(mime)) {
+        state.currentAudioUrl = pcmToWavUrl(inline.data, mime);
+      } else {
+        const bin = atob(inline.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        state.currentAudioUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      }
       state.currentAudio = new Audio(state.currentAudioUrl);
       state.currentAudio.onended = () => { els.speakBtn.textContent = 'استماع بالمصري'; };
+      state.currentAudio.onerror = () => { els.speakBtn.textContent = 'استماع بالمصري'; };
       await state.currentAudio.play();
       return;
-    } catch {}
+    } catch (e) { console.warn('TTS error:', e?.message || e); }
   }
   speakBrowserFallback(text);
 }
