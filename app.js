@@ -445,6 +445,14 @@ function findLearnedByFingerprint(fp) {
 }
 
 
+function getCloudSourceBadge(bundle, item, isDual = false) {
+  const prefix = isDual ? '📱 وش+ضهر • ' : '';
+  if (bundle?.cache_hit || item?.from_cloud_cache) return prefix + '☁️ كاش سحابي فوري';
+  if (bundle?.live_enriched || item?.live_verified) return prefix + '🟢 أسعار ومواصفات حية (مصر)';
+  if (bundle?.provider === 'openrouter') return prefix + '⚡ تعرف ذكي (OpenRouter)';
+  return prefix + (bundle?.provider === 'groq' ? '⚡ تعرف ذكي فائق' : '✨ تعرف ذكي دقيق');
+}
+
 function matchAiItemWithCatalog(aiItem) {
   if (!aiItem || aiItem.type === 'unknown') return null;
   const hay = `${aiItem.ar_name || ''} ${aiItem.en_name || ''} ${aiItem.category || ''}`.toLowerCase();
@@ -541,9 +549,7 @@ async function runUnifiedSmartScan(forceAI = false) {
       });
 
       const primary = enrichedItems[0];
-      const provTag = primary?._matchedDb
-        ? '✨ تعرف ذكي دقيق'
-        : (bundle.provider === 'groq' ? '⚡ تعرف ذكي فائق' : '✨ تعرف ذكي دقيق');
+      const provTag = getCloudSourceBadge(bundle, primary, false);
 
       if (primary && primary.type !== 'unknown') {
         saveLearnedItemToDb(primary, fullFp || fp, snap, activePred?.class || '');
@@ -1153,7 +1159,7 @@ async function callDualVision(dataUrl, cancelSignal) {
   const routes = [];
   if (mode === 'direct' && apiKey) routes.push({ kind: 'direct', timeout: 14000 });
   else {
-    routes.push({ kind: 'proxy', timeout: 14000 });
+    routes.push({ kind: 'proxy', timeout: 22000 });
     if (apiKey) routes.push({ kind: 'direct', timeout: 14000 });
   }
 
@@ -1197,6 +1203,8 @@ async function callDualVision(dataUrl, cancelSignal) {
       });
 
       parsed.provider = json.provider || (route.kind === 'direct' ? 'gemini' : engine);
+      parsed.cache_hit = Boolean(json.cache_hit);
+      parsed.live_enriched = Boolean(json.live_enriched);
       return parsed;
     } catch (err) {
       if (err.message === 'CANCELLED') throw err;
@@ -1265,7 +1273,7 @@ function renderResult(bundle, idx = 0) {
     ${chipsHtml}
     <button class="btn phone-dual-btn" type="button" onclick="openCurrentShowcase()" style="width:100%;padding:9px 12px;font-size:0.84rem;">🖼️ فتح شاشة العرض المبهرة (صورة واحدة للجنة)</button>
     <div class="res-hero">
-      <img src="${bundle.snapshot}" alt="${r.ar_name}" />
+      <img src="${r.official_image || bundle.snapshot}" onerror="this.onerror=null;this.src='${bundle.snapshot}';this.style.background='';" alt="${r.ar_name}" style="${r.official_image ? 'background:#ffffff;padding:3px;object-fit:contain;' : ''}" />
       <div style="flex:1;min-width:0;">
         <span class="res-badge">${r.category} • ثقة ${r.confidence || 95}% • ${srcTag}</span>
         <h3>${r.ar_name}</h3>
@@ -1802,7 +1810,7 @@ scEls.runDualBtn?.addEventListener('click', async () => {
           _matchedDb: true
         };
       });
-      provTag = aiBundle.provider === 'groq' ? '⚡ فحص مزدوج (وش+ضهر) • Groq' : '✨ فحص مزدوج (وش+ضهر) • Gemini';
+      provTag = getCloudSourceBadge(aiBundle, items[0], true);
     } catch (aiErr) {
       if (aiErr.message === 'CANCELLED') throw aiErr;
       // Offline fallback to database.js phones
@@ -1864,6 +1872,11 @@ function openShowcaseModal(bundle, idx = 0) {
     scEls.photosGrid.innerHTML = `
       <div class="sc-photo-frame"><img src="${bundle.frontPhoto}" alt="الوش" /><span class="sc-photo-lbl">الوجه الأمامي (الشاشة)</span></div>
       <div class="sc-photo-frame"><img src="${bundle.backPhoto}" alt="الضهر" /><span class="sc-photo-lbl">الوجه الخلفي (الكاميرات)</span></div>`;
+  } else if (r.official_image) {
+    scEls.photosGrid.className = 'sc-photos-grid';
+    scEls.photosGrid.innerHTML = `
+      <div class="sc-photo-frame"><img src="${bundle.snapshot}" alt="${r.ar_name}" /><span class="sc-photo-lbl">لقطة الكاميرا الذكية</span></div>
+      <div class="sc-photo-frame"><img src="${r.official_image}" onerror="this.closest('.sc-photo-frame').remove();document.getElementById('scPhotosGrid').className='sc-photos-grid single';" alt="${r.ar_name}" style="background:#fff;padding:6px;" /><span class="sc-photo-lbl">الصورة الرسمية للمنتج</span></div>`;
   } else {
     scEls.photosGrid.className = 'sc-photos-grid single';
     scEls.photosGrid.innerHTML = `
