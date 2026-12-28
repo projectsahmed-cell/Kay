@@ -995,3 +995,93 @@ async function bootOfflineSystem() {
 }
 
 bootOfflineSystem();
+
+
+// =========================================================================
+// PHONE LANDSCAPE PRESENTATION MODE (Fullscreen + Orientation + Wake Lock)
+// =========================================================================
+(function initLandscapeMode() {
+  const btn = document.getElementById('landscapeBtn');
+  if (!btn) return;
+  let wakeLock = null;
+
+  async function acquireWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch {}
+  }
+
+  async function releaseWakeLock() {
+    try {
+      if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch {}
+  }
+
+  function syncBtnUI() {
+    const active = document.body.classList.contains('landscape-mode') || Boolean(document.fullscreenElement);
+    btn.classList.toggle('active', active);
+    btn.textContent = active ? '↩️ خروج من الأفقي' : '📱 وضع أفقي';
+  }
+
+  btn.addEventListener('click', async () => {
+    const isActive = document.body.classList.contains('landscape-mode') || Boolean(document.fullscreenElement);
+
+    if (!isActive) {
+      document.body.classList.add('landscape-mode');
+      try {
+        const el = document.documentElement;
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+      } catch {}
+
+      let locked = false;
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape');
+          locked = true;
+        }
+      } catch {}
+
+      await acquireWakeLock();
+      syncBtnUI();
+      setTimeout(() => { if (typeof drawHud === 'function') drawHud(); }, 250);
+      showToast(locked ? '✓ تم تفعيل الوضع الأفقي وملء الشاشة' : '✓ تم تفعيل تخطيط الشاشة الأفقية — اقلب الموبايل بالعرض');
+    } else {
+      document.body.classList.remove('landscape-mode');
+      try {
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+      } catch {}
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+      } catch {}
+      await releaseWakeLock();
+      syncBtnUI();
+      setTimeout(() => { if (typeof drawHud === 'function') drawHud(); }, 250);
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) {
+      document.body.classList.remove('landscape-mode');
+      releaseWakeLock();
+    }
+    syncBtnUI();
+    setTimeout(() => { if (typeof drawHud === 'function') drawHud(); }, 200);
+  });
+
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => { if (typeof drawHud === 'function') drawHud(); }, 250);
+  });
+  window.addEventListener('resize', () => {
+    if (typeof drawHud === 'function') drawHud();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && document.body.classList.contains('landscape-mode')) {
+      acquireWakeLock();
+    }
+  });
+})();

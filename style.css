@@ -253,3 +253,104 @@ button, .file-lbl {
   padding: 10px 18px; border-radius: 99px; font-size: 0.84rem; font-weight: 700;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
 }
+
+
+/* === PHONE LANDSCAPE MODE (v11.3) === */
+#landscapeBtn.active {
+  background: rgba(0, 229, 255, 0.16);
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+
+@media (orientation: landscape) and (max-height: 580px) {
+  .topbar { padding: 6px 12px; gap: 8px; }
+  .brand-icon { width: 30px; height: 30px; font-size: 0.95rem; border-radius: 8px; }
+  .brand h1 { font-size: 0.98rem; }
+  .subtitle { display: none; }
+  .status-pill, .top-actions button { padding: 4px 10px; font-size: 0.74rem; }
+
+  .layout {
+    grid-template-columns: 1fr 1.12fr !important;
+    max-width: 100%;
+    margin: 0;
+    padding: 8px 10px;
+    gap: 10px;
+    height: calc(100dvh - 46px);
+    overflow: hidden;
+  }
+  .panel {
+    height: 100%;
+    padding: 9px 10px;
+    gap: 7px;
+    border-radius: 12px;
+    min-height: 0;
+  }
+  .cam-panel { overflow: hidden; }
+  .result-panel { overflow-y: auto; }
+
+  .source-tabs { gap: 5px; }
+  .tab-btn { padding: 5px 8px; font-size: 0.75rem; border-radius: 8px; }
+  .ctrl-row { gap: 5px; }
+  .ctrl-row input[type="text"], .ctrl-row select, .ctrl-row button, .ctrl-row .file-lbl {
+    padding: 5px 8px; font-size: 0.75rem; border-radius: 8px; min-width: 0;
+  }
+  .stage { flex: 1; min-height: 110px; aspect-ratio: auto !important; border-radius: 10px; }
+  .placeholder { padding: 10px; font-size: 0.76rem; gap: 4px; }
+  .ph-icon { font-size: 1.6rem; }
+  .lock-hud { left: 6px; right: 6px; bottom: 6px; padding: 6px 8px; border-radius: 9px; }
+  .lock-hud-top { font-size: 0.72rem; margin-bottom: 4px; }
+  .scan-footer { gap: 6px; }
+  .btn-scan { padding: 7px 10px; font-size: 0.78rem; min-width: 120px; }
+  .toggle-pill { padding: 5px 8px; font-size: 0.72rem; }
+
+  .panel-head { padding-bottom: 7px; }
+  .panel-head h2 { font-size: 0.92rem; }
+  .muted { font-size: 0.72rem; }
+  .shot-thumb { width: 38px; height: 38px; border-radius: 8px; }
+  .empty-state { padding: 20px 10px; }
+  .empty-icon { font-size: 2rem; }
+  .prod-hero { padding: 10px; gap: 10px; border-radius: 12px; }
+  .prod-img { width: 72px; height: 88px; border-radius: 10px; }
+  .prod-meta h3 { font-size: 1.02rem; }
+  .prod-en { font-size: 0.76rem; margin-bottom: 4px; }
+  .prod-summary { font-size: 0.76rem; line-height: 1.4; }
+  .price-grid { grid-template-columns: 1fr 1fr !important; gap: 7px; }
+  .price-box { padding: 8px 10px; border-radius: 10px; }
+  .price-box strong { font-size: 0.92rem; }
+  .specs-grid { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 6px; }
+  .spec-item { padding: 6px 8px; border-radius: 9px; }
+  .spec-item strong { font-size: 0.76rem; }
+  .pros-cons { grid-template-columns: 1fr 1fr !important; gap: 7px; }
+  .pc-box { padding: 8px 10px; }
+  .pc-box ul { font-size: 0.74rem; line-height: 1.45; }
+  .place-chip { padding: 4px 8px; font-size: 0.72rem; }
+  .unknown-card { padding: 18px 12px; }
+}
+
+/* Force identical side-by-side split dashboard whenever user clicks Landscape button */
+body.landscape-mode .topbar { padding: 6px 14px; gap: 8px; }
+body.landscape-mode .brand-icon { width: 32px; height: 32px; font-size: 1rem; border-radius: 8px; }
+body.landscape-mode .brand h1 { font-size: 1rem; }
+body.landscape-mode .subtitle { display: none; }
+body.landscape-mode .status-pill, body.landscape-mode .top-actions button { padding: 5px 10px; font-size: 0.75rem; }
+body.landscape-mode .layout {
+  grid-template-columns: 1fr 1.12fr !important;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  gap: 10px;
+  height: calc(100dvh - 48px);
+  overflow: hidden;
+}
+body.landscape-mode .panel { height: 100%; padding: 9px 10px; gap: 7px; border-radius: 12px; min-height: 0; }
+body.landscape-mode .cam-panel { overflow: hidden; }
+body.landscape-mode .result-panel { overflow-y: auto; }
+body.landscape-mode .stage { flex: 1; min-height: 110px; aspect-ratio: auto !important; }
+body.landscape-mode .tab-btn { padding: 5px 8px; font-size: 0.76rem; }
+body.landscape-mode .ctrl-row input[type="text"],
+body.landscape-mode .ctrl-row select,
+body.landscape-mode .ctrl-row button,
+body.landscape-mode .ctrl-row .file-lbl { padding: 5px 8px; font-size: 0.76rem; min-width: 0; }
+body.landscape-mode .btn-scan { padding: 7px 10px; font-size: 0.8rem; min-width: 120px; }
+body.landscape-mode .toggle-pill { padding: 5px 8px; font-size: 0.74rem; }
+body.landscape-mode .prod-img { width: 76px; height: 92px; }
