@@ -817,10 +817,7 @@ async function enrollFromLiveCamera(productId) {
     if (!state.calib.samples[productId]) state.calib.samples[productId] = [];
     state.calib.samples[productId].push(desc);
 
-    if (!state.calib.customImages[productId]) {
-      const thumb = capturePreviewThumb(media, phone ? phone.bbox : null);
-      if (thumb) state.calib.customImages[productId] = thumb;
-    }
+    // Keep crisp local official photo from database.js
 
     saveCalibration();
     renderCalibrationList();

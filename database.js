@@ -206,3 +206,18 @@ window.LOCAL_PRODUCTS_DB = [
     ]
   });
 })();
+
+// === LOCAL_OFFICIAL_PHOTOS_V11_2 ===
+(function applyLocalOfficialPhotos() {
+  const map = {
+  "samsung_a24": "./images/samsung_a24.webp",
+  "honor_x7d": "./images/honor_x7d.webp",
+  "moto_g56": "./images/moto_g56.webp"
+};
+  for (const prod of window.LOCAL_PRODUCTS_DB || []) {
+    if (map[prod.id]) {
+      prod.fallback_svg = prod.default_image;
+      prod.default_image = map[prod.id];
+    }
+  }
+})();
