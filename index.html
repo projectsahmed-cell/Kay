@@ -3,386 +3,158 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#070b14" />
-  <title>ROVER VISION v10.4 LENS-MATCH — Unified DB + Auto-Learning AI</title>
-  <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=10.4" />
+  <title>ROVER VISION — نظام التعرف المحلي على المنتجات</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./style.css?v=11.0" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-logo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
-          <circle cx="12" cy="12" r="3"/>
-        </svg>
-      </div>
+      <div class="brand-icon">👁️</div>
       <div>
-        <h1 class="brand-title">ROVER<span>VISION</span> <small class="tag">v10.4 LENS-MATCH</small></h1>
-        <p class="brand-sub" id="dbBadgeText">جاري قراءة قاعدة البيانات...</p>
+        <h1>ROVER <span>VISION</span> <small class="ver-badge">LOCAL DB</small></h1>
+        <p class="subtitle">نظام الرؤية الحاسوبية للتعرف المحلي على المنتجات بدون إنترنت</p>
       </div>
     </div>
 
     <div class="top-actions">
-      <span class="status-pill" id="statusPill">
-        <i class="dot" id="statusDot"></i>
-        <span id="statusText">جاهز للتوصيل</span>
-      </span>
-      <button class="btn ghost small" id="settingsBtn">
-        <i class="key-indicator" id="keyIndicator"></i>
-        <span>الإعدادات والأصوات</span>
-      </button>
+      <div id="statusPill" class="status-pill">● جاري تهيئة التتبع المحلي...</div>
+      <button id="openCalibBtn" class="btn-ghost" type="button" title="معايرة وتسجيل التليفونات قبل العرض">⚙️ المعايرة</button>
     </div>
   </header>
 
-  <main class="container">
-    <!-- Camera, Live Bounding Boxes & Single Unified Scan Panel -->
-    <section class="card">
-      <div class="card-head">
-        <div class="tabs">
-          <button class="tab active" data-source="esp">ESP32-CAM</button>
-          <button class="tab" data-source="webcam">كاميرا الجهاز</button>
-          <button class="tab" data-source="photo">رفع / تصوير</button>
-        </div>
+  <main class="layout">
+    <!-- Camera & Stream Panel -->
+    <section class="panel cam-panel">
+      <div class="source-tabs">
+        <button class="tab-btn active" data-src="esp32" type="button">ESP32-CAM</button>
+        <button class="tab-btn" data-src="webcam" type="button">كاميرا الجهاز</button>
+        <button class="tab-btn" data-src="photo" type="button">رفع صورة</button>
       </div>
 
-      <div class="source-bar">
-        <div class="ctrl-row" id="espCtrl">
-          <select id="espModeSelect" class="field small-select">
-            <option value="capture">Frameshots (/capture)</option>
-            <option value="stream">Live Stream (:81/stream)</option>
-          </select>
-          <input type="text" id="espUrlInput" class="field ltr" value="http://192.168.5.1/capture" placeholder="http://192.168.5.1/capture" />
-          <button class="btn primary" id="connectEspBtn">اتصال</button>
-          <button class="btn danger hidden" id="disconnectEspBtn">فصل</button>
-        </div>
-
-        <div class="ctrl-row hidden" id="webcamCtrl">
-          <select id="camFacingSelect" class="field small-select">
-            <option value="environment">الكاميرا الخلفية</option>
-            <option value="user">الكاميرا الأمامية</option>
-          </select>
-          <button class="btn primary" id="startCamBtn">تشغيل الكاميرا</button>
-          <button class="btn danger hidden" id="stopCamBtn">إيقاف</button>
-        </div>
-
-        <div class="ctrl-row hidden" id="photoCtrl">
-          <label class="btn primary" style="cursor:pointer;flex:1;">
-            تصوير مباشر بالكاميرا
-            <input type="file" id="nativeCamInput" accept="image/*" capture="environment" hidden />
-          </label>
-          <label class="btn ghost" style="cursor:pointer;flex:1;">
-            اختيار صورة من المعرض
-            <input type="file" id="photoInput" accept="image/*" hidden />
-          </label>
-        </div>
+      <!-- ESP32 Controls -->
+      <div id="espControls" class="ctrl-row">
+        <input id="espUrlInput" type="text" dir="ltr" value="http://192.168.5.1:81/stream" placeholder="http://192.168.5.1:81/stream" />
+        <select id="espModeSelect" aria-label="وضع بث الكاميرا">
+          <option value="stream" selected>بث مباشر (:81/stream)</option>
+          <option value="capture">لقطات (/capture)</option>
+        </select>
+        <button id="connectEspBtn" class="btn-primary" type="button">اتصال</button>
       </div>
 
-      <div class="viewport" id="viewport">
-        <div class="empty-view" id="emptyView">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
-            <circle cx="12" cy="13" r="3"/>
-          </svg>
-          <h3>النظام الذكي جاهز للعمل</h3>
-          <p>وصّل <code class="ltr">192.168.5.1</code> أو افتح <strong>كاميرا الجهاز</strong>؛ هيفحص من الداتا بيز الأول، ولو منتج جديد هيتعرف عليه بالـ AI ويحفظه تلقائياً.</p>
+      <!-- Device Camera Controls -->
+      <div id="webcamControls" class="ctrl-row hidden">
+        <button id="startWebcamBtn" class="btn-primary" type="button">تشغيل الكاميرا الخلفية</button>
+        <button id="flipWebcamBtn" class="btn-secondary" type="button">تبديل الكاميرا</button>
+        <button id="stopWebcamBtn" class="btn-danger" type="button">إيقاف</button>
+      </div>
+
+      <!-- Upload Controls -->
+      <div id="photoControls" class="ctrl-row hidden">
+        <label class="btn-primary file-lbl">
+          اختيار صورة من الجهاز
+          <input id="photoInput" type="file" accept="image/*" hidden />
+        </label>
+      </div>
+
+      <!-- Live Stage -->
+      <div class="stage">
+        <div id="stagePlaceholder" class="placeholder">
+          <div class="ph-icon">📷</div>
+          <strong>الكاميرا جاهزة للتشغيل</strong>
+          <span>وصّل بشبكة كاميرا الـ ESP32-CAM واضغط <b>اتصال</b> لعرض البث المباشر، أو افتح <b>كاميرا الجهاز</b>.</span>
         </div>
 
-        <div class="media-stage hidden" id="mediaStage">
-          <img id="espImg" crossorigin="anonymous" alt="ESP32-CAM Frame" class="media hidden" />
-          <video id="camVideo" autoplay muted playsinline class="media hidden"></video>
-          <img id="photoImg" alt="Uploaded Photo" class="media hidden" />
-          <canvas id="overlayCanvas" class="overlay-canvas" title="اضغط على أي مربع لاختيار العنصر"></canvas>
-        </div>
+        <img id="espImg" class="media hidden" alt="ESP32-CAM Live Stream" crossorigin="anonymous" />
+        <video id="webcamVideo" class="media hidden" autoplay playsinline muted></video>
+        <img id="photoPreview" class="media hidden" alt="صورة مختارة" />
+        <canvas id="overlayCanvas" class="overlay"></canvas>
 
-        <div class="lock-hud hidden" id="lockHud">
+        <div id="lockHud" class="lock-hud hidden">
           <div class="lock-hud-top">
-            <span id="lockHudText">🎯 وجّه الكاميرا نحو المنتج...</span>
-            <span class="lock-hud-sec" id="lockHudSec"></span>
+            <span id="lockHudText">في انتظار ظهور منتج واضح أمام الكاميرا...</span>
+            <strong id="lockHudSec"></strong>
           </div>
-          <div class="lock-bar-bg"><div class="lock-bar-fill" id="lockBarFill"></div></div>
+          <div class="lock-bar"><div id="lockBarFill"></div></div>
         </div>
-
-        <div class="scan-loader hidden" id="scanLoader">
-          <div class="spinner"></div>
-          <span id="loaderMsg">جاري الفحص... (0ث)</span>
-          <button class="btn danger small" id="cancelScanBtn" type="button">إلغاء</button>
-        </div>
-
-        <div class="alert-bar hidden" id="alertBar"></div>
       </div>
 
-      <!-- Single Unified Smart Scan Button -->
-      <div class="card-foot">
-        <div class="scan-main-row">
-          <button class="btn analyze-btn" id="scanBtn" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <span>فحص</span>
-          </button>
-          <button class="btn phone-dual-btn" id="dualPhoneToggleBtn" type="button">
-            <span>📱 فحص موبايل (وش + ضهر)</span>
-          </button>
-        </div>
-
-        <!-- Dual-Side Phone Capture Dock (Front Screen + Back Cameras) -->
-        <div class="dual-phone-dock hidden" id="dualPhoneDock">
-          <div class="dual-dock-head">
-            <span class="dual-dock-title">📱 فحص موبايل احترافي (الوش + الضهر ← شاشة عرض واحدة)</span>
-            <button class="close-btn" id="closeDualDockBtn" type="button" style="font-size:0.95rem;">✕</button>
-          </div>
-          <div class="dual-slots">
-            <div class="dual-slot" id="frontSlot">
-              <div class="dual-preview" id="frontPreview">1. صورة الوش (الشاشة)</div>
-              <div class="dual-slot-btns">
-                <button class="btn primary" id="capFrontBtn" type="button">📷 التقاط الوش</button>
-                <label class="btn ghost" style="cursor:pointer;flex:0 0 auto;padding:6px 9px;" title="رفع صورة الوش من الجهاز">
-                  📁<input type="file" id="uploadFrontInput" accept="image/*" hidden />
-                </label>
-              </div>
-            </div>
-            <div class="dual-slot" id="backSlot">
-              <div class="dual-preview" id="backPreview">2. صورة الضهر (الكاميرات)</div>
-              <div class="dual-slot-btns">
-                <button class="btn primary" id="capBackBtn" type="button">📷 التقاط الضهر</button>
-                <label class="btn ghost" style="cursor:pointer;flex:0 0 auto;padding:6px 9px;" title="رفع صورة الضهر من الجهاز">
-                  📁<input type="file" id="uploadBackInput" accept="image/*" hidden />
-                </label>
-              </div>
-            </div>
-          </div>
-          <button class="btn analyze-btn" id="runDualPhoneBtn" type="button" disabled style="padding:9px 12px;font-size:0.86rem;">
-            ✨ تحليل الوش والضهر وعرض البطاقة المبهرة
-          </button>
-        </div>
-
-        <div class="foot-opts">
-          <label class="chk-pill" title="رسم مربعات التحديد والعد التنازلي التلقائي">
-            <input type="checkbox" id="autoBoxChk" checked />
-            <span>مربعات التحديد + العد التنازلي التلقائي</span>
-          </label>
-
-          <label class="chk-pill" title="للكاميرا الحية: يلتقط وش الموبايل في ثانيتين ثم ينتظر 3 ثواني لقلبه ويلتقط الضهر ويعرض البطاقة تلقائياً">
-            <input type="checkbox" id="autoDualPhoneChk" checked />
-            <span>📱 التقاط تلقائي (وش + ضهر للموبايل)</span>
-          </label>
-
-          <label class="chk-pill" title="تجاهل البشر والكراسي والخلفية وعدم الالتقاط التلقائي إلا عند رصد منتج حقيقي واضح وثابت">
-            <input type="checkbox" id="productsOnlyChk" checked />
-            <span>🎯 منتجات حقيقية فقط (منع اللقطات العشوائية)</span>
-          </label>
-
-          <select id="personaSelect" class="field small-select">
-            <option value="academic">أسلوب علمي للجنة</option>
-            <option value="witty">دردشة مصرية مرحة</option>
-          </select>
-        </div>
+      <!-- Scan Bar -->
+      <div class="scan-footer">
+        <button id="manualScanBtn" class="btn-scan" type="button">📸 التقاط وفحص الآن</button>
+        <label class="toggle-pill">
+          <input id="autoCaptureChk" type="checkbox" checked />
+          <span>التقاط لقطة واحدة تلقائياً عند ثبات المنتج (2.0ث)</span>
+        </label>
       </div>
     </section>
 
-    <!-- Instant Result Panel -->
-    <section class="card result-card">
-      <div class="card-head">
+    <!-- Product Result Panel -->
+    <section class="panel result-panel">
+      <div class="panel-head">
         <div>
           <h2>نتيجة الفحص والتفاصيل</h2>
-          <span class="sub">تعرف تلقائي شامل • المواصفات التفصيلية والأسعار في مصر</span>
+          <p class="muted">المطابقة الحصرية من قاعدة البيانات المحلية (بدون تخمين)</p>
         </div>
-        <button class="btn ghost small hidden" id="speakBtn">استماع بالمصري</button>
-        <button id="compareAltBtn" class="btn-compare hidden" type="button">⚖️ بدائل ومقارنة في نفس السعر</button>
+        <img id="lastShotThumb" class="shot-thumb hidden" alt="آخر لقطة" title="آخر لقطة تم فحصها" />
       </div>
 
-      <div class="result-body" id="resultBody">
-        <div class="result-empty">
-          <p>وجّه الكاميرا على أي عنصر واضغط <strong>فحص</strong> (أو انتظر العد التنازلي <strong>2.0ث</strong>) لعرض كامل تفاصيله وأسعاره في مصر.</p>
+      <div id="calibWarnBanner" class="warn-banner hidden">
+        <span>⚠️ لم يتم تسجيل بصمة الكاميرا للتليفونات بعد — افتح <b>⚙️ المعايرة</b> وصوّر كل تليفون 3 لقطات لتفعيل التفريق الدقيق.</span>
+      </div>
+
+      <div id="resultContainer" class="result-body">
+        <div class="empty-state">
+          <div class="empty-icon">🎯</div>
+          <h3>النظام جاهز للفحص</h3>
+          <p>وجّه الكاميرا نحو أحد المنتجات المسجلة وثبّتها لمدة ثانيتين؛ سيقوم النظام بأخذ لقطة واحدة وعرض الاسم والصورة والمواصفات والسعر وأماكن البيع في مصر.</p>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Saved History Archive -->
-  <section class="card history-card">
-    <div class="card-head">
-      <div>
-        <h2>السجل المحفوظ على الجهاز (<span id="logCount">0</span>)</h2>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn ghost small" id="exportCsvBtn">تصدير CSV</button>
-        <button class="btn danger small" id="clearLogBtn">مسح السجل</button>
-      </div>
-    </div>
-    <div class="table-wrap">
-      <table class="log-table">
-        <thead>
-          <tr>
-            <th>اللقطة</th>
-            <th>العنصر / الموديل</th>
-            <th>المصدر</th>
-            <th>متوسط السعر في مصر</th>
-            <th>الوقت</th>
-          </tr>
-        </thead>
-        <tbody id="logBody">
-          <tr class="empty-row"><td colspan="5">لم يتم فحص أي عنصر بعد.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- Settings & Voices Modal -->
-  <div class="modal-bg hidden" id="settingsModal">
-    <div class="modal" style="max-height:90vh;overflow-y:auto;">
+  <!-- Calibration & Local DB Modal (Hidden during presentation) -->
+  <div id="calibModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
       <div class="modal-head">
-        <h3>إعدادات الذكاء الاصطناعي والأصوات المصرية</h3>
-        <button class="close-btn" id="closeSettingsBtn">✕</button>
+        <div>
+          <h3>⚙️ معايرة قاعدة البيانات المحلية (قبل العرض)</h3>
+          <p class="muted">سجّل 3–5 لقطات لكل تليفون من نفس كاميرا العرض (الضهر بوضوح) عشان يفرّق بينهم بدقة ويرفض أي منتج تاني.</p>
+        </div>
+        <button id="closeCalibBtn" class="btn-close" type="button">✕</button>
       </div>
+
       <div class="modal-body">
-        <div class="form-group">
-          <label>محرك الـ AI (يُستخدم تلقائياً فقط للعناصر غير المسجلة في الداتا بيز)</label>
-          <select id="engineSelect" class="field full">
-            <option value="groq">⚡ Groq Vision — Llama 4 Scout (الأسرع)</option>
-            <option value="auto">🔄 مزدوج تلقائي (Groq + Gemini)</option>
-            <option value="gemini">✨ Gemini AI</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>موديل Groq</label>
-          <select id="groqModelSelect" class="field full ltr">
-            <option value="meta-llama/llama-4-scout-17b-16e-instruct">Llama 4 Scout 17B Vision</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>الصوت المصري الطبيعي (AI Voice)</label>
-          <div style="display:flex;gap:8px;">
-            <select id="voiceSelect" class="field" style="flex:1;">
-              <option value="Charon">Charon — صوت رجل رخيم وواضح</option>
-              <option value="Orus">Orus — صوت رجل رسمي للجنة</option>
-              <option value="Fenrir">Fenrir — صوت رجل عميق وقوي</option>
-              <option value="Puck">Puck — صوت شبابي مرح</option>
-              <option value="Kore">Kore — صوت أنثوي واضح</option>
-              <option value="Aoede">Aoede — صوت أنثوي هادئ</option>
-            </select>
-            <button class="btn ghost small" id="testVoiceBtn" type="button">تجربة الصوت</button>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="chk-pill" style="width:100%;justify-content:flex-start;">
-            <input type="checkbox" id="autoVoiceChk" />
-            <span>تشغيل الصوت تلقائياً بعد كل فحص</span>
+        <div class="calib-setting-row">
+          <label for="thresholdSlider">
+            <strong>تشدد المطابقة (لمنع الخطأ مع المنتجات الغريبة):</strong>
+            <span id="thresholdVal" class="accent-num">78%</span>
           </label>
+          <input id="thresholdSlider" type="range" min="65" max="92" value="78" />
+          <small class="muted">كل ما زادت النسبة كان النظام أكثر صرامة في رفض أي تليفون غير مسجّل.</small>
         </div>
 
-        <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+        <div id="calibLiveScores" class="live-scores hidden"></div>
+        <div id="calibProductsList" class="calib-grid"></div>
 
-        <div class="form-group">
-          <label>طريقة الاتصال بالـ AI</label>
-          <select id="connModeSelect" class="field full">
-            <option value="proxy">عبر Cloudflare Worker Proxy (مخفي)</option>
-            <option value="auto">ذكي تلقائي (Cloudflare ثم المباشر)</option>
-            <option value="direct">مباشر بمفتاح Gemini</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>رابط Cloudflare Worker Proxy</label>
-          <input type="text" id="proxyUrlInput" class="field full ltr" value="https://rover-ai.projecsahmed.workers.dev" />
-        </div>
-
-        <div class="form-group">
-          <label>مفتاح Gemini API (اختياري للصوت أو الاتصال المباشر)</label>
-          <input type="password" id="apiKeyInput" class="field full ltr" placeholder="AIzaSy..." />
-        </div>
-
-        <div class="form-group">
-          <label>موديل Gemini</label>
-          <select id="modelSelect" class="field full ltr">
-            <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
-            <option value="gemini-flash-latest">gemini-flash-latest</option>
-            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label class="chk-pill" style="width:100%;justify-content:flex-start;">
-            <input type="checkbox" id="groundingChk" />
-            <span>تفعيل بحث Google الحي</span>
+        <div class="calib-tools">
+          <button id="exportCalibBtn" class="btn-secondary" type="button">💾 تصدير ملف المعايرة (JSON)</button>
+          <label class="btn-secondary file-lbl">
+            📂 استيراد ملف المعايرة
+            <input id="importCalibInput" type="file" accept="application/json" hidden />
           </label>
-        </div>
-
-        <div id="testResultBox" class="hint hidden" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);"></div>
-
-        <div class="modal-actions">
-          <button class="btn primary" id="saveSettingsBtn">حفظ الإعدادات</button>
-          <button class="btn ghost" id="testConnBtn" type="button">اختبار الاتصال</button>
+          <button id="clearCalibBtn" class="btn-danger" type="button">🗑️ مسح كل البصمات</button>
         </div>
       </div>
     </div>
   </div>
 
-  
-  <!-- Full-Screen Luxury Presentation Showcase Modal -->
-  <div class="showcase-bg hidden" id="showcaseModal">
-    <div class="showcase-card">
-      <div class="sc-header">
-        <div>
-          <span class="sc-brand-pill" id="scBadge">ROVER VISION SHOWCASE</span>
-          <h2 class="sc-title" id="scTitle">—</h2>
-          <div class="sc-subtitle" id="scSubtitle">—</div>
-        </div>
-        <button class="btn danger small" id="closeShowcaseTopBtn" type="button">✕ إغلاق</button>
-      </div>
+  <div id="toast" class="toast hidden"></div>
 
-      <div class="sc-body">
-        <div class="sc-visual-col">
-          <div class="sc-photos-grid" id="scPhotosGrid"></div>
-          <div class="sc-price-cards" id="scPricesRow"></div>
-        </div>
-
-        <div class="sc-details-col">
-          <div class="sc-voice-quote" id="scSummary"></div>
-          <div>
-            <div class="section-title">المواصفات الفنية الكاملة</div>
-            <div class="specs-grid" id="scSpecsGrid"></div>
-          </div>
-          <div class="sc-pros-cons" id="scProsCons"></div>
-          <div class="sc-stores-box" id="scStoresBox"></div>
-        </div>
-      </div>
-
-      <div class="sc-footer">
-        <span class="sc-sig">ROVER VISION PRO • AI Camera Scanner • Eng:Ahmed M Hosny</span>
-        <div class="sc-actions">
-          <button class="btn ghost" id="scSpeakBtn" type="button">🔊 عرض صوتي بالمصري</button>
-          <button class="btn primary" id="scDownloadPngBtn" type="button">📸 حفظ كصورة واحدة (PNG)</button>
-          <button class="btn danger" id="closeShowcaseBtn" type="button">إغلاق</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="toast hidden" id="toast"></div>
-
-  <script src="database.js?v=10.4"></script>
-  <script src="vendor/tf.min.js"></script>
-  <script src="vendor/coco-ssd.min.js"></script>
-  <script src="app.js?v=10.4"></script>
-
-  <!-- Smart Alternatives & Comparison Modal (Phones & Laptops) -->
-  <div id="compareModal" class="cmp-modal hidden" role="dialog" aria-modal="true">
-    <div class="cmp-dialog">
-      <div class="cmp-head">
-        <div>
-          <h2 id="cmpTitle">⚖️ البدائل والمقارنة في نفس الفئة السعرية</h2>
-          <p id="cmpSubtitle" class="cmp-sub">تحليل ذكي لأقوى المنافسين في السوق المصري</p>
-        </div>
-        <div class="cmp-head-actions">
-          <button id="cmpSpeakBtn" class="cmp-btn-voice hidden" type="button">🔊 اسمع الخلاصة بالمصري</button>
-          <button id="cmpCloseBtn" class="cmp-close" type="button" title="إغلاق">✕</button>
-        </div>
-      </div>
-      <div id="cmpBody" class="cmp-body"></div>
-    </div>
-  </div>
+  <!-- 100% Local Offline Scripts -->
+  <script src="./vendor/tf.min.js"></script>
+  <script src="./vendor/coco-ssd.min.js"></script>
+  <script src="./database.js?v=11.0"></script>
+  <script src="./app.js?v=11.0"></script>
 </body>
 </html>
