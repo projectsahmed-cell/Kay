@@ -142,3 +142,67 @@ window.LOCAL_PRODUCTS_DB = [
     ]
   }
 ];
+
+
+// Added Motorola Moto G56 5G to 100% Offline Local Database
+(function addMotoG56() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="320" viewBox="0 0 260 320">
+    <defs>
+      <linearGradient id="mbg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#6b9396"/>
+        <stop offset="100%" stop-color="#3f5e63"/>
+      </linearGradient>
+    </defs>
+    <rect width="260" height="320" rx="22" fill="#0b1222"/>
+    <rect x="52" y="26" width="156" height="268" rx="24" fill="url(#mbg)" stroke="#38bdf8" stroke-width="2.5"/>
+    <rect x="64" y="42" width="74" height="74" rx="16" fill="#4f7478" stroke="#94b8bc" stroke-width="1.8"/>
+    <circle cx="84" cy="62" r="12" fill="#090d16" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="84" cy="62" r="4.5" fill="#38bdf8" opacity="0.7"/>
+    <circle cx="118" cy="62" r="10" fill="#fef3c7" stroke="#cbd5e1" stroke-width="1.8"/>
+    <circle cx="84" cy="96" r="12" fill="#090d16" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="84" cy="96" r="4.5" fill="#38bdf8" opacity="0.7"/>
+    <circle cx="118" cy="96" r="12" fill="#090d16" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="118" cy="96" r="4" fill="#38bdf8" opacity="0.6"/>
+    <circle cx="130" cy="172" r="16" fill="rgba(255,255,255,0.16)"/>
+    <text x="130" y="178" text-anchor="middle" fill="#e2e8f0" font-family="Arial,sans-serif" font-size="18" font-weight="900">M</text>
+    <text x="130" y="248" text-anchor="middle" fill="#f8fafc" font-family="Arial,sans-serif" font-size="13" font-weight="800" letter-spacing="1.5">MOTOROLA</text>
+    <text x="130" y="268" text-anchor="middle" fill="#7dd3fc" font-family="Arial,sans-serif" font-size="11" font-weight="700">Moto G56 5G</text>
+  </svg>`;
+
+  window.LOCAL_PRODUCTS_DB.push({
+    id: 'moto_g56',
+    ar_name: 'موتورولا موتو G56',
+    en_name: 'Motorola Moto G56 5G',
+    category: 'هواتف ذكية — موتورولا',
+    price_new_egp: '11,500 – 13,500 ج.م',
+    price_used_egp: '8,500 – 10,000 ج.م',
+    summary_ar: 'هاتف حديث من موتورولا يجمع بين متانة عسكرية ومقاومة عالية للماء والغبار IP68/IP69، مع شاشة 120Hz وكاميرا 50 ميجابكسل بمستشعر سوني وبطارية 5200 مللي أمبير.',
+    default_image: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
+    specs: {
+      'المعالج': 'MediaTek Dimensity 7060 (ثماني النواة — داعم للـ 5G)',
+      'الشاشة': '6.72 بوصة FHD+ بمعدل تحديث 120Hz وزجاج حماية Gorilla Glass 7i',
+      'الرام والتخزين': '256 جيجابايت مع 8 أو 12 جيجابايت رام (ثنائي الشريحة)',
+      'الكاميرا الخلفية': 'ثنائية 50MP (مستشعر Sony LYT-600) + 8MP زاوية واسعة',
+      'الكاميرا الأمامية': '32 ميجابكسل بدقة عالية للسيلفي',
+      'البطارية والشحن': '5200 مللي أمبير — شحن سريع 30 واط TurboPower',
+      'المتانة والحماية': 'مقاومة ماء وغبار IP68 / IP69 + معيار متانة عسكري MIL-STD-810H'
+    },
+    pros: [
+      'مقاومة ممتازة للماء والغبار (IP68/IP69) وتحمّل صدمات بمعيار عسكري',
+      'تصميم ضهر أنيق بألوان Pantone وخامة مريحة ومقاومة للبصمات',
+      'كاميرا رئيسية 50MP بمستشعر سوني وسيلفي قوي 32MP',
+      'ذاكرة كبيرة 256 جيجا مع دعم 5G وسماعات ستيريو ومنفذ 3.5 ملم'
+    ],
+    cons: [
+      'الشاشة IPS LCD وليست AMOLED',
+      'توفر الإكسسوارات وقطع الغيار في مصر أقل من سامسونج وشاومي'
+    ],
+    places_egypt: [
+      'أمازون مصر',
+      'نون مصر',
+      'كارفور (أونلاين)',
+      'دريم 2000',
+      'بي تك (B.TECH)'
+    ]
+  });
+})();
