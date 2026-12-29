@@ -134,6 +134,10 @@ function getTotalEnrolledSamples() {
 }
 
 function updateCalibrationWarning() {
+  if (window.roverOnlineMode?.isOnline()) {
+    els.calibWarnBanner.classList.add('hidden');
+    return;
+  }
   const hasAny = getTotalEnrolledSamples() > 0;
   els.calibWarnBanner.classList.toggle('hidden', hasAny);
 }
@@ -443,6 +447,9 @@ function getBestPhonePrediction(preds, natW, natH) {
 }
 
 async function runLocalIdentification(detectedPhone = null, isManual = false) {
+  if (window.roverOnlineMode?.isOnline()) {
+    return window.roverOnlineMode.handleScan(detectedPhone, isManual);
+  }
   const media = getActiveMedia();
   if (!media) {
     showToast('وصّل الكاميرا أو اختار صورة الأول.');

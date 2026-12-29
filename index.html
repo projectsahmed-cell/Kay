@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ROVER VISION — نظام التعرف المحلي على المنتجات</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=11.3" />
+  <link rel="stylesheet" href="./style.css?v=11.4" />
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +19,7 @@
 
     <div class="top-actions">
       <div id="statusPill" class="status-pill">● جاري تهيئة التتبع المحلي...</div>
+      <button id="modeToggleBtn" class="btn-mode-toggle" type="button" title="التبديل بين الوضع الأوفلاين المحلي ووضع الأونلاين الشامل">🌐 وضع الأونلاين</button>
       <button id="landscapeBtn" class="btn-ghost" type="button" title="تفعيل الوضع الأفقي وملء الشاشة للموبايل">📱 وضع أفقي</button>
       <button id="openCalibBtn" class="btn-ghost" type="button" title="معايرة وتسجيل التليفونات قبل العرض">⚙️ المعايرة</button>
     </div>
@@ -78,6 +79,45 @@
           </div>
           <div class="lock-bar"><div id="lockBarFill"></div></div>
         </div>
+      </div>
+
+      
+      <!-- Online Mode Only: Front + Back Dual-Side Phone Capture Dock -->
+      <div id="onlineDualDock" class="online-dual-dock hidden">
+        <div class="dual-dock-head">
+          <span>📱 فحص أي موبايل (وش + ضهر) بدقة Google Lens</span>
+          <button id="dualClearBtn" class="dual-mini-clear hidden" type="button">مسح</button>
+        </div>
+        <div class="dual-slots">
+          <div class="dual-slot">
+            <img id="dualFrontImg" class="dual-thumb hidden" alt="الوش" />
+            <div class="dual-slot-info">
+              <strong id="dualFrontState">1. الوش (الشاشة)</strong>
+              <div class="dual-slot-btns">
+                <button id="dualCapFrontBtn" class="btn-secondary dual-sm" type="button">لقطة كاميرا</button>
+                <label class="btn-ghost dual-sm file-lbl">
+                  📷 تصوير/ملف
+                  <input id="dualFileFront" type="file" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="dual-slot">
+            <img id="dualBackImg" class="dual-thumb hidden" alt="الضهر" />
+            <div class="dual-slot-info">
+              <strong id="dualBackState">2. الضهر (الكاميرات)</strong>
+              <div class="dual-slot-btns">
+                <button id="dualCapBackBtn" class="btn-secondary dual-sm" type="button">لقطة كاميرا</button>
+                <label class="btn-ghost dual-sm file-lbl">
+                  📷 تصوير/ملف
+                  <input id="dualFileBack" type="file" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button id="dualRunScanBtn" class="btn-dual-run" type="button" disabled>🚀 فحص شامل (وش + ضهر)</button>
       </div>
 
       <!-- Scan Bar -->
@@ -150,12 +190,31 @@
     </div>
   </div>
 
+  
+  <!-- Online Alternatives & Lookalike Details Modal -->
+  <div id="onlineInfoModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog" style="max-width:920px;">
+      <div class="modal-head">
+        <div>
+          <h3 id="oModalTitle">⚖️ البدائل والمقارنة</h3>
+          <p id="oModalSub" class="muted"></p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="oModalSpeakBtn" class="btn-secondary hidden" type="button">🔊 اسمع الخلاصة بالمصري</button>
+          <button id="oModalCloseBtn" class="btn-close" type="button">✕</button>
+        </div>
+      </div>
+      <div id="oModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <!-- 100% Local Offline Scripts -->
   <script src="./vendor/tf.min.js"></script>
   <script src="./vendor/coco-ssd.min.js"></script>
   <script src="./database.js?v=11.2"></script>
-  <script src="./app.js?v=11.3"></script>
+  <script src="./app.js?v=11.4"></script>
+  <script src="./online_mode.js?v=11.4"></script>
 </body>
 </html>
