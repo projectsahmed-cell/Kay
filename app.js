@@ -26,7 +26,7 @@ const state = {
   cooldownUntil: 0,
   lastCenter: null,
   calib: {
-    threshold: 0.78,
+    threshold: 0.70,
     samples: {},          // { productId: [ { spatial, edge, hsv }, ... ] }
     customImages: {}      // { productId: 'data:image/jpeg;base64,...' }
   }
@@ -162,12 +162,11 @@ function cosineSim(a, b) {
   return dot;
 }
 
-function extractVisualDescriptor(sourceEl, bbox = null) {
+function extractDescriptorWithRotation(sourceEl, bbox = null, rotDeg = 0) {
   const natW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
   const natH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
   if (!natW || !natH) return null;
 
-  // Crop strictly to detected phone box (with 6% inner inset to exclude fingers/background)
   let sx = 0, sy = 0, sw = natW, sh = natH;
   if (bbox && bbox.length === 4) {
     const [bx, by, bw, bh] = bbox;
@@ -178,7 +177,6 @@ function extractVisualDescriptor(sourceEl, bbox = null) {
     sw = Math.max(16, Math.min(natW - sx, bw - padX * 2));
     sh = Math.max(16, Math.min(natH - sy, bh - padY * 2));
   } else {
-    // Center ROI fallback (for manually uploaded clean product photos)
     sx = natW * 0.12;
     sy = natH * 0.08;
     sw = natW * 0.76;
@@ -191,11 +189,18 @@ function extractVisualDescriptor(sourceEl, bbox = null) {
   c.height = H;
   const ctx = c.getContext('2d', { willReadFrequently: true });
 
-  // Auto-orient landscape phone crop to portrait so camera layout aligns
-  if (sw > sh * 1.15) {
+  if (rotDeg === -90) {
     ctx.translate(W / 2, H / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.drawImage(sourceEl, sx, sy, sw, sh, -H / 2, -W / 2, H, W);
+  } else if (rotDeg === 90) {
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(sourceEl, sx, sy, sw, sh, -H / 2, -W / 2, H, W);
+  } else if (rotDeg === 180) {
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(Math.PI);
+    ctx.drawImage(sourceEl, sx, sy, sw, sh, -W / 2, -H / 2, W, H);
   } else {
     ctx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, W, H);
   }
@@ -208,8 +213,7 @@ function extractVisualDescriptor(sourceEl, bbox = null) {
   }
 
   const gray = new Float32Array(W * H);
-  const hsvHist = new Array(32).fill(0); // 16 Hue + 8 Sat + 8 Val
-
+  const hsvHist = new Array(32).fill(0);
   let sumR = 0, sumG = 0, sumB = 0;
   const totalPx = W * H;
 
@@ -232,9 +236,7 @@ function extractVisualDescriptor(sourceEl, bbox = null) {
     const s = max > 0.001 ? d / max : 0;
     const v = max;
 
-    if (s > 0.12 && v > 0.12) {
-      hsvHist[Math.min(15, Math.floor(h * 16))] += 1;
-    }
+    if (s > 0.12 && v > 0.12) hsvHist[Math.min(15, Math.floor(h * 16))] += 1;
     hsvHist[16 + Math.min(7, Math.floor(s * 8))] += 1;
     hsvHist[24 + Math.min(7, Math.floor(v * 8))] += 1;
   }
@@ -243,7 +245,6 @@ function extractVisualDescriptor(sourceEl, bbox = null) {
   const meanG = sumG / totalPx;
   const meanB = sumB / totalPx;
 
-  // 1) Spatial 6x8 lighting-centered color grid (144 dims)
   const gx = 6, gy = 8;
   const cellW = W / gx, cellH = H / gy;
   const spatial = [];
@@ -263,7 +264,6 @@ function extractVisualDescriptor(sourceEl, bbox = null) {
     }
   }
 
-  // 2) Sobel Edge Map 6x8 (top camera zone weighted 1.8x to tell A24 vs X7d apart!)
   const edge = [];
   for (let row = 0; row < gy; row++) {
     const camZoneWeight = row < 3 ? 1.8 : 1.0;
@@ -294,6 +294,24 @@ function extractVisualDescriptor(sourceEl, bbox = null) {
   };
 }
 
+function extractVisualDescriptor(sourceEl, bbox = null) {
+  const natW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+  const natH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
+  const sw = bbox ? bbox[2] : natW;
+  const sh = bbox ? bbox[3] : natH;
+  const rot = sw > sh * 1.15 ? -90 : 0;
+  return extractDescriptorWithRotation(sourceEl, bbox, rot);
+}
+
+function extractQueryDescriptors(sourceEl, bbox = null) {
+  const natW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+  const natH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
+  const sw = bbox ? bbox[2] : natW;
+  const sh = bbox ? bbox[3] : natH;
+  const angles = sw > sh * 1.15 ? [-90, 90] : [0, 180];
+  return angles.map((deg) => extractDescriptorWithRotation(sourceEl, bbox, deg)).filter(Boolean);
+}
+
 function compareDescriptors(d1, d2) {
   const sSpatial = cosineSim(d1.spatial, d2.spatial);
   const sEdge = cosineSim(d1.edge, d2.edge);
@@ -301,15 +319,18 @@ function compareDescriptors(d1, d2) {
   return 0.40 * Math.max(0, sSpatial) + 0.40 * Math.max(0, sEdge) + 0.20 * Math.max(0, sHsv);
 }
 
-function matchAgainstLocalDb(desc) {
+function matchAgainstLocalDb(descOrList) {
+  const queries = Array.isArray(descOrList) ? descOrList : [descOrList];
   const scores = [];
   for (const prod of window.LOCAL_PRODUCTS_DB) {
     const samples = state.calib.samples[prod.id] || [];
     if (!samples.length) continue;
     let best = 0;
-    for (const s of samples) {
-      const sim = compareDescriptors(desc, s);
-      if (sim > best) best = sim;
+    for (const q of queries) {
+      for (const s of samples) {
+        const sim = compareDescriptors(q, s);
+        if (sim > best) best = sim;
+      }
     }
     scores.push({ product: prod, score: best });
   }
@@ -323,11 +344,10 @@ function matchAgainstLocalDb(desc) {
   const second = scores[1] || null;
   const margin = second ? (top.score - second.score) : 1;
 
-  // Strict rejection gates: never guess or force a weak match!
   if (top.score < state.calib.threshold) {
     return { matched: false, reason: 'BELOW_THRESHOLD', topScore: top.score, scores };
   }
-  if (second && margin < 0.035) {
+  if (second && margin < 0.03) {
     return { matched: false, reason: 'AMBIGUOUS', topScore: top.score, scores };
   }
 
@@ -486,7 +506,7 @@ async function runLocalIdentification(detectedPhone = null, isManual = false) {
 
   let desc;
   try {
-    desc = extractVisualDescriptor(media, bbox);
+    desc = extractQueryDescriptors(media, bbox);
   } catch (e) {
     if (e.message === 'CORS_BLOCKED') {
       showToast('الكاميرا منعت قراءة البكسل (CORS) — جرّب وضع (/capture) أو فعّل CORS في ESP32.');
@@ -494,7 +514,7 @@ async function runLocalIdentification(detectedPhone = null, isManual = false) {
     }
     return;
   }
-  if (!desc) return;
+  if (!desc || (Array.isArray(desc) && !desc.length)) return;
 
   const result = matchAgainstLocalDb(desc);
 
@@ -1094,3 +1114,39 @@ bootOfflineSystem();
     }
   });
 })();
+
+
+// Live match test button inside Calibration Modal (v11.6)
+document.getElementById('testCalibMatchBtn')?.addEventListener('click', async () => {
+  const media = getActiveMedia();
+  if (!media) {
+    showToast('شغّل كاميرا ESP32 أو كاميرا الجهاز الأول.');
+    return;
+  }
+  const natW = media.videoWidth || media.naturalWidth;
+  const natH = media.videoHeight || media.naturalHeight;
+  let phone = getBestPhonePrediction(state.predictions, natW, natH);
+  if (!phone && state.cocoModel) {
+    try {
+      const preds = await state.cocoModel.detect(media);
+      phone = getBestPhonePrediction(preds, natW, natH);
+    } catch {}
+  }
+  try {
+    const descs = extractQueryDescriptors(media, phone ? phone.bbox : null);
+    const res = matchAgainstLocalDb(descs);
+    els.calibLiveScores.classList.remove('hidden');
+    if (!res.scores.length) {
+      els.calibLiveScores.textContent = '⚠️ سجّل 4 لقطات من كاميرا الـ ESP32 لمنتج واحد على الأقل الأول.';
+      return;
+    }
+    const line = res.scores.map((s) => `${s.product.ar_name}: ${Math.round(s.score * 100)}%`).join('  |  ');
+    const verdict = res.matched
+      ? `✅ تطابق ناجح مع ${res.product.ar_name}`
+      : `❌ أقل من التشدد (${Math.round(state.calib.threshold * 100)}%) أو متقارب`;
+    els.calibLiveScores.textContent = `${verdict} — ${line}`;
+    playBeep(res.matched);
+  } catch (e) {
+    showToast('تعذر قراءة الكاميرا للاختبار (تأكد من الاتصال والـ CORS).');
+  }
+});

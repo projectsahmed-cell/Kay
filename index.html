@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ROVER VISION — نظام التعرف المحلي على المنتجات</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=11.5" />
+  <link rel="stylesheet" href="./style.css?v=11.6" />
 </head>
 <body>
   <header class="topbar">
@@ -169,9 +169,9 @@
         <div class="calib-setting-row">
           <label for="thresholdSlider">
             <strong>تشدد المطابقة (لمنع الخطأ مع المنتجات الغريبة):</strong>
-            <span id="thresholdVal" class="accent-num">78%</span>
+            <span id="thresholdVal" class="accent-num">70%</span>
           </label>
-          <input id="thresholdSlider" type="range" min="65" max="92" value="78" />
+          <input id="thresholdSlider" type="range" min="55" max="90" value="70" />
           <small class="muted">كل ما زادت النسبة كان النظام أكثر صرامة في رفض أي تليفون غير مسجّل.</small>
         </div>
 
@@ -179,6 +179,7 @@
         <div id="calibProductsList" class="calib-grid"></div>
 
         <div class="calib-tools">
+          <button id="testCalibMatchBtn" class="btn-primary" type="button">🧪 اختبر التطابق الآن</button>
           <button id="exportCalibBtn" class="btn-secondary" type="button">💾 تصدير ملف المعايرة (JSON)</button>
           <label class="btn-secondary file-lbl">
             📂 استيراد ملف المعايرة
@@ -213,8 +214,8 @@
   <!-- 100% Local Offline Scripts -->
   <script src="./vendor/tf.min.js"></script>
   <script src="./vendor/coco-ssd.min.js"></script>
-  <script src="./database.js?v=11.5"></script>
-  <script src="./app.js?v=11.5"></script>
-  <script src="./online_mode.js?v=11.5"></script>
+  <script src="./database.js?v=11.6"></script>
+  <script src="./app.js?v=11.6"></script>
+  <script src="./online_mode.js?v=11.6"></script>
 </body>
 </html>
