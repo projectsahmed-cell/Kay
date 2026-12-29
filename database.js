@@ -221,3 +221,99 @@ window.LOCAL_PRODUCTS_DB = [
     }
   }
 })();
+
+// === MALL_LOCATION_ENGINE_V11_5 ===
+(function initMallLocationEngine() {
+  const OFFLINE_MALL_MAP = {
+    samsung_a24: {
+      store: 'Samsung Experience Store',
+      floor_ar: 'الدور الثاني',
+      floor_en: 'Floor 2',
+      unit: 'محل B-204 • جناح الإلكترونيات'
+    },
+    honor_x7d: {
+      store: 'Honor Smart Hub',
+      floor_ar: 'الدور الأول',
+      floor_en: 'Floor 1',
+      unit: 'محل A-118 • البوابة الشرقية'
+    },
+    moto_g56: {
+      store: 'TechZone Mobile',
+      floor_ar: 'الدور الثاني',
+      floor_en: 'Floor 2',
+      unit: 'محل C-215 • ساحة الموبايلات'
+    }
+  };
+
+  for (const prod of window.LOCAL_PRODUCTS_DB || []) {
+    if (OFFLINE_MALL_MAP[prod.id]) {
+      prod.mall_location = OFFLINE_MALL_MAP[prod.id];
+    }
+  }
+
+  const FALLBACK_MALL_STORES = [
+    { store: 'NovaTech Mall Store',    floor_ar: 'الدور الثاني', floor_en: 'Floor 2',      unit: 'محل B-220 • ساحة التكنولوجيا' },
+    { store: 'FutureGate Electronics', floor_ar: 'الدور الأول',  floor_en: 'Floor 1',      unit: 'محل A-114 • الممر الرئيسي' },
+    { store: 'CityTech Hub',           floor_ar: 'الدور الثالث', floor_en: 'Floor 3',      unit: 'محل T-312 • جناح الأجهزة' },
+    { store: 'Prime Gadgets Store',    floor_ar: 'الدور الثاني', floor_en: 'Floor 2',      unit: 'محل C-209 • البوابة الغربية' },
+    { store: 'Metro Electro Mall',     floor_ar: 'الدور الأرضي', floor_en: 'Ground Floor', unit: 'محل G-024 • الساحة الوسطى' }
+  ];
+
+  function hashStr(s) {
+    let h = 0;
+    const str = String(s || '');
+    for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+
+  window.getMallStoreLocation = function getMallStoreLocation(item) {
+    if (!item) return FALLBACK_MALL_STORES[0];
+    if (item.mall_location && item.mall_location.store) return item.mall_location;
+    if (item.id && OFFLINE_MALL_MAP[item.id]) return OFFLINE_MALL_MAP[item.id];
+
+    const blob = `${item.en_name || ''} ${item.ar_name || ''} ${item.category || ''}`.toLowerCase();
+    if (/(iphone|apple|ipad|macbook|airpods|ايفون|آيفون|ابل)/i.test(blob)) {
+      return { store: 'iCore Apple Store', floor_ar: 'الدور الأول', floor_en: 'Floor 1', unit: 'محل A-102 • الجناح الرئيسي' };
+    }
+    if (/(samsung|galaxy|سامسونج|جلاكسي)/i.test(blob)) {
+      return OFFLINE_MALL_MAP.samsung_a24;
+    }
+    if (/(honor|هونر)/i.test(blob)) {
+      return OFFLINE_MALL_MAP.honor_x7d;
+    }
+    if (/(motorola|moto|موتورولا)/i.test(blob)) {
+      return OFFLINE_MALL_MAP.moto_g56;
+    }
+    if (/(xiaomi|redmi|poco|شاومي|ريدمي|بوكو)/i.test(blob)) {
+      return { store: 'Mi Smart Store', floor_ar: 'الدور الثاني', floor_en: 'Floor 2', unit: 'محل B-211 • جناح الموبايلات' };
+    }
+    if (/(oppo|realme|vivo|oneplus|infinix|tecno|اوبو|ريلمي|فيفو|انفنكس)/i.test(blob)) {
+      return { store: 'Mobile Avenue Store', floor_ar: 'الدور الثاني', floor_en: 'Floor 2', unit: 'محل C-208 • ساحة الموبايلات' };
+    }
+    if (/(laptop|thinkpad|ideapad|pavilion|victus|zenbook|vivobook|dell|hp|lenovo|asus|acer|msi|لابتوب|لاب توب)/i.test(blob)) {
+      return { store: 'Apex Computers & Laptops', floor_ar: 'الدور الثالث', floor_en: 'Floor 3', unit: 'محل T-305 • ركن اللابتوبات' };
+    }
+    if (/(watch|buds|headphone|mouse|keyboard|speaker|ساعة|سماعة|ماوس|كيبورد)/i.test(blob)) {
+      return { store: 'SmartGear Accessories', floor_ar: 'الدور الأرضي', floor_en: 'Ground Floor', unit: 'محل G-019 • الممر الأوسط' };
+    }
+
+    return FALLBACK_MALL_STORES[hashStr(item.en_name || item.ar_name || 'rover') % FALLBACK_MALL_STORES.length];
+  };
+
+  window.renderMallLocationCard = function renderMallLocationCard(item) {
+    const loc = window.getMallStoreLocation(item);
+    return `
+      <div class="mall-loc-card">
+        <div class="mall-loc-pin">📍</div>
+        <div class="mall-loc-info">
+          <small>هتلاقيه داخل المول في:</small>
+          <div class="mall-loc-line">
+            <strong class="mall-store-en" dir="ltr">${loc.store}</strong>
+            <span class="mall-floor-pill">🏢 ${loc.floor_ar} (${loc.floor_en})</span>
+          </div>
+          <span class="mall-unit-sub">${loc.unit}</span>
+        </div>
+      </div>
+    `;
+  };
+})();

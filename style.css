@@ -469,3 +469,37 @@ body.landscape-mode .dual-slots { grid-template-columns: 1fr 1fr !important; gap
 body.landscape-mode .dual-slot { padding: 5px; }
 body.landscape-mode .dual-thumb { width: 30px; height: 36px; }
 body.landscape-mode .btn-dual-run { padding: 6px 8px; font-size: 0.75rem; }
+
+
+/* === MALL STORE LOCATION CARD (v11.5) === */
+.mall-loc-card {
+  display: flex; align-items: center; gap: 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(14, 165, 233, 0.12));
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  border-radius: 14px;
+  padding: 11px 14px;
+}
+.mall-loc-pin {
+  width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+  background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.45);
+  display: grid; place-items: center; font-size: 1.25rem;
+}
+.mall-loc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mall-loc-info small { color: #fde68a; font-size: 0.74rem; font-weight: 700; }
+.mall-loc-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mall-store-en { color: #fff; font-size: 0.98rem; font-weight: 900; letter-spacing: 0.2px; }
+.mall-floor-pill {
+  padding: 2px 9px; border-radius: 99px; font-size: 0.76rem; font-weight: 800;
+  background: rgba(0, 229, 255, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45);
+}
+.mall-unit-sub { font-size: 0.76rem; color: #cbd5e1; }
+
+@media (orientation: landscape) and (max-height: 580px) {
+  .mall-loc-card { padding: 7px 10px; gap: 8px; border-radius: 10px; }
+  .mall-loc-pin { width: 30px; height: 30px; font-size: 0.95rem; border-radius: 8px; }
+  .mall-store-en { font-size: 0.84rem; }
+  .mall-floor-pill, .mall-unit-sub, .mall-loc-info small { font-size: 0.7rem; }
+}
+body.landscape-mode .mall-loc-card { padding: 7px 10px; gap: 8px; border-radius: 10px; }
+body.landscape-mode .mall-loc-pin { width: 30px; height: 30px; font-size: 0.95rem; }
+body.landscape-mode .mall-store-en { font-size: 0.85rem; }

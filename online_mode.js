@@ -319,6 +319,8 @@
         ${cmpType ? `<button id="onlineCompareBtn" class="btn-compare-online" type="button">⚖️ بدائل ومقارنة في نفس السعر</button>` : ''}
       </div>
 
+      ${window.renderMallLocationCard ? window.renderMallLocationCard(item) : ''}
+
       <div class="price-grid">
         <div class="price-box new">
           <small>متوسط السعر جديد في مصر</small>
@@ -629,6 +631,7 @@
             <p class="prod-summary">${d.summary_ar || ''}</p>
           </div>
         </div>
+        ${window.renderMallLocationCard ? window.renderMallLocationCard(d) : ''}
         <div class="price-grid">
           <div class="price-box new"><small>جديد في مصر</small><strong>${d.price_new_egp || '—'}</strong></div>
           <div class="price-box used"><small>مستعمل</small><strong>${d.price_used_egp || '—'}</strong></div>

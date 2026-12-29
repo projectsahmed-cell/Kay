@@ -378,6 +378,8 @@ function renderMatchedProduct(prod, score) {
       </div>
     </div>
 
+    ${window.renderMallLocationCard ? window.renderMallLocationCard(prod) : ''}
+
     <div class="price-grid">
       <div class="price-box new">
         <small>متوسط السعر جديد في مصر</small>
