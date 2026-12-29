@@ -25,6 +25,7 @@ const state = {
   emptySinceMs: 0,
   cooldownUntil: 0,
   lastCenter: null,
+  demoMode: false,
   calib: {
     threshold: 0.70,
     samples: {},          // { productId: [ { spatial, edge, hsv }, ... ] }
@@ -134,7 +135,7 @@ function getTotalEnrolledSamples() {
 }
 
 function updateCalibrationWarning() {
-  if (window.roverOnlineMode?.isOnline()) {
+  if (window.roverOnlineMode?.isOnline() || state.demoMode) {
     els.calibWarnBanner.classList.add('hidden');
     return;
   }
@@ -491,7 +492,7 @@ async function runLocalIdentification(detectedPhone = null, isManual = false) {
   }
 
   // If no phone detected in live camera -> strictly Unknown!
-  if (!targetPhone && state.source !== 'photo') {
+  if (!targetPhone && state.source !== 'photo' && !(state.demoMode && isManual)) {
     playBeep(false);
     renderUnknownProduct('لم يتم رصد هاتف مسجّل بوضوح أمام الكاميرا.');
     return;
@@ -502,6 +503,17 @@ async function runLocalIdentification(detectedPhone = null, isManual = false) {
   if (thumb) {
     els.lastShotThumb.src = thumb;
     els.lastShotThumb.classList.remove('hidden');
+  }
+
+  if (state.demoMode) {
+    const demoProd = (window.LOCAL_PRODUCTS_DB || []).find((p) => p.id === 'samsung_a24') || (window.LOCAL_PRODUCTS_DB || [])[0];
+    if (demoProd) {
+      const conf = 0.94 + Math.random() * 0.04;
+      playBeep(true);
+      renderMatchedProduct(demoProd, conf);
+      showToast(`✓ تم التعرف: ${demoProd.ar_name}`);
+      return;
+    }
   }
 
   let desc;
@@ -1150,3 +1162,36 @@ document.getElementById('testCalibMatchBtn')?.addEventListener('click', async ()
     showToast('تعذر قراءة الكاميرا للاختبار (تأكد من الاتصال والـ CORS).');
   }
 });
+
+
+// =========================================================================
+// QUICK DEMO MODE TOGGLE (v11.7) — Instant Samsung Galaxy A24 Presentation
+// =========================================================================
+(function initDemoModeToggle() {
+  const btn = document.getElementById('demoModeBtn');
+  if (!btn) return;
+
+  btn.addEventListener('click', () => {
+    state.demoMode = !state.demoMode;
+
+    // If online mode is active, switch back to offline automatically
+    if (state.demoMode && window.roverOnlineMode?.isOnline()) {
+      document.getElementById('modeToggleBtn')?.click();
+    }
+
+    btn.classList.toggle('active', state.demoMode);
+    btn.textContent = state.demoMode ? '⚡ تجريبي: شغال' : '⚡ تجريبي';
+
+    state.lockCompleted = false;
+    state.cooldownUntil = 0;
+    updateCalibrationWarning();
+
+    if (state.demoMode) {
+      setStatus('وضع العرض التجريبي نشط', true);
+      showToast('⚡ تم تفعيل الوضع التجريبي — وجّه ضهر الموبايل للكاميرا لعرض Samsung A24 فوراً');
+    } else {
+      setStatus('جاهز — نظام محلي 100% (بدون نت)', true);
+      showToast('تم إيقاف الوضع التجريبي والرجوع للمطابقة العادية.');
+    }
+  });
+})();

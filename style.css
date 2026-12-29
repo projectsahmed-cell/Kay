@@ -503,3 +503,12 @@ body.landscape-mode .btn-dual-run { padding: 6px 8px; font-size: 0.75rem; }
 body.landscape-mode .mall-loc-card { padding: 7px 10px; gap: 8px; border-radius: 10px; }
 body.landscape-mode .mall-loc-pin { width: 30px; height: 30px; font-size: 0.95rem; }
 body.landscape-mode .mall-store-en { font-size: 0.85rem; }
+
+
+/* === QUICK DEMO MODE BUTTON (v11.7) === */
+#demoModeBtn.active {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
